@@ -1,0 +1,287 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --glass-bg-opacity: 0.68;
+  --glass-blur: 36px;
+  --glass-saturate: 180%;
+  --glass-border-opacity: 0.14;
+  --glass-glow-opacity: 0.16;
+  --glass-specular-opacity: 0.22;
+  --glass-accent: #e4e4e7;
+  --glass-panel-alpha: 0.06;
+  --glass-main-alpha: 0.84;
+  --glass-pill-alpha: 0.72;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100vw;
+    height: 100vh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #050507;
+    color: #ffffff;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    letter-spacing: -0.011em;
+  }
+
+  html:not(.dark),
+  html:not(.dark) body,
+  html:not(.dark) #root {
+    background-color: #e7ebf0;
+    color: #0f172a;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Liquid Glass surface primitives controlled live by Appearance Settings */
+.nocty-glass-panel {
+  background-color: rgba(255, 255, 255, var(--glass-panel-alpha));
+  border: 1px solid rgba(255, 255, 255, var(--glass-border-opacity));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, var(--glass-specular-opacity)),
+    0 12px 32px rgba(0, 0, 0, 0.35),
+    0 0 42px -18px color-mix(in srgb, var(--glass-accent) calc(var(--glass-glow-opacity) * 100%), transparent);
+}
+
+.nocty-glass-main {
+  background-color: rgba(16, 16, 20, var(--glass-main-alpha));
+  border: 1px solid rgba(255, 255, 255, calc(var(--glass-border-opacity) * 0.72));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, calc(var(--glass-specular-opacity) * 0.55)),
+    0 0 56px -28px color-mix(in srgb, var(--glass-accent) calc(var(--glass-glow-opacity) * 100%), transparent);
+}
+
+.nocty-glass-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(20, 20, 24, 0.42) 38%,
+    rgba(12, 12, 16, 0.62) 100%
+  );
+  backdrop-filter: blur(36px) saturate(210%) brightness(1.06);
+  -webkit-backdrop-filter: blur(36px) saturate(210%) brightness(1.06);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.34),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.08),
+    0 16px 40px rgba(0, 0, 0, 0.55);
+  transform: translateZ(0);
+}
+
+/* 3-Layer Progressive Bottom-to-Top Blur ala Nocty Mobile */
+.bottom-blur-1 {
+  height: 180px;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  mask-image: linear-gradient(to top, black 0%, black 35%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, black 0%, black 35%, transparent 100%);
+  transform: translateZ(0);
+}
+
+.bottom-blur-2 {
+  height: 130px;
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  mask-image: linear-gradient(to top, black 0%, black 45%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, black 0%, black 45%, transparent 100%);
+  transform: translateZ(0);
+}
+
+.bottom-blur-3 {
+  height: 92px;
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  mask-image: linear-gradient(to top, black 0%, black 55%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, black 0%, black 55%, transparent 100%);
+  background: linear-gradient(
+    to top,
+    rgba(8, 8, 10, 0.72) 0%,
+    rgba(8, 8, 10, 0.25) 60%,
+    transparent 100%
+  );
+  transform: translateZ(0);
+}
+
+html:not(.dark) .bottom-blur-3 {
+  background: linear-gradient(
+    to top,
+    rgba(241, 245, 249, 0.72) 0%,
+    rgba(241, 245, 249, 0.25) 60%,
+    transparent 100%
+  );
+}
+
+/* Lighter progressive bottom blur for Main View album/playlist cards */
+.card-bottom-blur {
+  backdrop-filter: blur(10px) saturate(145%);
+  -webkit-backdrop-filter: blur(10px) saturate(145%);
+  mask-image: linear-gradient(to top, black 0%, black 38%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, black 0%, black 38%, transparent 100%);
+  background: linear-gradient(
+    to top,
+    rgba(8, 8, 12, 0.62) 0%,
+    rgba(8, 8, 12, 0.2) 56%,
+    transparent 100%
+  );
+  transform: translateZ(0);
+}
+
+html:not(.dark) .card-bottom-blur {
+  background: linear-gradient(
+    to top,
+    rgba(248, 250, 252, 0.62) 0%,
+    rgba(248, 250, 252, 0.18) 56%,
+    transparent 100%
+  );
+}
+
+html:not(.dark) .nocty-glass-panel {
+  background-color: rgba(255, 255, 255, var(--glass-panel-alpha));
+  border: 1px solid rgba(15, 23, 42, var(--glass-border-opacity));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 12px 32px rgba(15, 23, 42, 0.08);
+}
+
+html:not(.dark) .nocty-glass-main {
+  background-color: rgba(248, 250, 252, var(--glass-main-alpha));
+  border: 1px solid rgba(15, 23, 42, calc(var(--glass-border-opacity) * 0.85));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 12px 32px rgba(15, 23, 42, 0.06);
+}
+
+html:not(.dark) .nocty-glass-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(248, 250, 252, 0.56) 45%,
+    rgba(241, 245, 249, 0.68) 100%
+  );
+  backdrop-filter: blur(36px) saturate(210%) brightness(1.04);
+  -webkit-backdrop-filter: blur(36px) saturate(210%) brightness(1.04);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 1px rgba(15, 23, 42, 0.06),
+    0 16px 40px rgba(15, 23, 42, 0.14);
+}
+
+/* Liquid material specular edge highlight */
+html[data-material="liquid"] .nocty-glass-panel {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 20px 50px rgba(0, 0, 0, 0.42),
+    0 0 42px -12px color-mix(in srgb, var(--glass-accent) calc(var(--glass-glow-opacity) * 120%), transparent);
+}
+
+html[data-material="liquid"] .nocty-glass-pill {
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.36),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.08),
+    0 16px 40px rgba(0, 0, 0, 0.55);
+}
+
+html:not(.dark)[data-material="liquid"] .nocty-glass-panel,
+html:not(.dark)[data-material="liquid"] .nocty-glass-pill {
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.08),
+    0 18px 42px rgba(15, 23, 42, 0.15);
+}
+
+/* Subtle macOS-style scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+
+html:not(.dark) ::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.18);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Flat thin range slider without waves */
+input[type="range"].nocty-flat-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].nocty-flat-range::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: transparent;
+}
+
+input[type="range"].nocty-flat-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 11px;
+  width: 11px;
+  border-radius: 9999px;
+  background: #ffffff;
+  margin-top: -4px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  transition: transform 120ms ease, opacity 120ms ease;
+}
+
+html:not(.dark) input[type="range"].nocty-flat-range::-webkit-slider-thumb {
+  background: #0f172a;
+}
+
+input[type="range"].nocty-flat-range::-moz-range-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: transparent;
+}
+
+input[type="range"].nocty-flat-range::-moz-range-thumb {
+  height: 11px;
+  width: 11px;
+  border: none;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+html:not(.dark) input[type="range"].nocty-flat-range::-moz-range-thumb {
+  background: #0f172a;
+}

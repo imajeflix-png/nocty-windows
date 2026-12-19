@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-audio-commands"
+description = "Allows NOCTY frontend to invoke search_catalog and resolve_full_stream commands"
+commands.allow = ["search_catalog", "resolve_full_stream"]

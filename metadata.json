@@ -1,0 +1,6 @@
+{
+  "name": "NOCTY Desktop",
+  "description": "NOCTY Windows desktop music client with Liquid Glass interface, synced lyrics, Radio Unlimited, and Twin Rooms.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
