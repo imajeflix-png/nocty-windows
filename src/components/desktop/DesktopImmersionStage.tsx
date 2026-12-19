@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   ChevronDown,
   Disc3,
@@ -18,7 +18,11 @@ import {
 import { formatTime, type RepeatMode } from '../../lib/playerLogic';
 import type { LyricLine, PlaybackState, Track } from '../../types/music';
 import { CoverArtwork } from '../common/CoverArtwork';
-import { APPLE_SPRING } from '../common/MotionPrimitives';
+import {
+  APPLE_SPRING,
+  ARTWORK_GLOW_SPRING,
+  ARTWORK_SPRING,
+} from '../common/MotionPrimitives';
 
 interface DesktopImmersionStageProps {
   activeTrack: Track | null;
@@ -68,6 +72,7 @@ export function DesktopImmersionStage({
   const [mediaMode, setMediaMode] = useState<'cover' | 'mv'>('cover');
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
 
+  const prefersReducedMotion = useReducedMotion();
   const isPlaying = playbackState === 'PLAYING';
   const isLoading = playbackState === 'RESOLVING' || playbackState === 'BUFFERING';
   const safeDuration = durationSec > 0 ? durationSec : activeTrack?.durationSec ?? 30;
@@ -189,23 +194,134 @@ export function DesktopImmersionStage({
             })}
           </div>
 
-          {/* Artwork or MV Stage Frame */}
+          {/* Artwork or MV Stage Frame with Floating Ambient Glow & Spring Physics */}
           <div className="relative w-full aspect-square max-w-[360px]">
+            {/* Outer blurred artwork floating halo */}
+            <motion.div
+              aria-hidden="true"
+              data-testid="immersion-cover-glow"
+              animate={
+                isPlaying && !prefersReducedMotion
+                  ? {
+                      opacity: [0.46, 0.72, 0.46],
+                      scale: [1.02, 1.1, 1.02],
+                      y: [4, -6, 4],
+                    }
+                  : {
+                      opacity: isPlaying ? 0.56 : 0.28,
+                      scale: isPlaying ? 1.05 : 0.94,
+                      y: isPlaying ? 0 : 8,
+                    }
+              }
+              transition={
+                isPlaying && !prefersReducedMotion
+                  ? { duration: 5.8, repeat: Infinity, ease: 'easeInOut' }
+                  : ARTWORK_GLOW_SPRING
+              }
+              className="pointer-events-none absolute -inset-6 rounded-[44px] blur-3xl saturate-150"
+            >
+              {activeTrack?.coverUrl ? (
+                <img
+                  src={activeTrack.coverUrl}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover rounded-[44px] opacity-85"
+                />
+              ) : (
+                <div
+                  className="w-full h-full rounded-[44px]"
+                  style={{
+                    background:
+                      'radial-gradient(circle, color-mix(in srgb, var(--glass-accent) 45%, transparent) 0%, transparent 72%)',
+                  }}
+                />
+              )}
+            </motion.div>
+
+            {/* Lower soft radial accent glow for floating depth */}
+            <motion.div
+              aria-hidden="true"
+              animate={
+                isPlaying && !prefersReducedMotion
+                  ? { opacity: [0.3, 0.55, 0.3], scale: [0.92, 1.06, 0.92] }
+                  : { opacity: isPlaying ? 0.4 : 0.16, scale: 0.9 }
+              }
+              transition={
+                isPlaying && !prefersReducedMotion
+                  ? { duration: 4.8, repeat: Infinity, ease: 'easeInOut' }
+                  : ARTWORK_GLOW_SPRING
+              }
+              className="pointer-events-none absolute inset-x-8 -bottom-7 h-16 rounded-full blur-2xl"
+              style={{
+                background:
+                  'radial-gradient(ellipse at center, color-mix(in srgb, var(--glass-accent) 75%, transparent) 0%, transparent 75%)',
+              }}
+            />
+
             {mediaMode === 'cover' ? (
-              <CoverArtwork
-                src={activeTrack?.coverUrl ?? ''}
-                alt={activeTrack?.title ?? 'NOCTY'}
-                className="w-full h-full shadow-[0_28px_64px_rgba(0,0,0,0.65)] border border-white/[0.12]"
-                roundedClassName="rounded-[28px]"
-              />
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={activeTrack?.id ?? 'empty'}
+                  initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.92, y: 14 }}
+                  animate={{
+                    opacity: 1,
+                    scale: isPlaying ? 1.015 : 0.945,
+                    y: isPlaying ? 0 : 4,
+                  }}
+                  exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.94, y: -10 }}
+                  whileHover={
+                    prefersReducedMotion
+                      ? undefined
+                      : { scale: isPlaying ? 1.035 : 0.975, y: -3 }
+                  }
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.955 }}
+                  transition={ARTWORK_SPRING}
+                  className="relative z-10 w-full h-full"
+                >
+                  <motion.div
+                    animate={
+                      isPlaying && !prefersReducedMotion
+                        ? { y: [0, -4, 0] }
+                        : { y: 0 }
+                    }
+                    transition={
+                      isPlaying && !prefersReducedMotion
+                        ? { duration: 5.8, repeat: Infinity, ease: 'easeInOut' }
+                        : ARTWORK_SPRING
+                    }
+                    className="relative w-full h-full rounded-[28px] shadow-[0_32px_72px_rgba(0,0,0,0.68),0_0_48px_-14px_color-mix(in_srgb,var(--glass-accent)_55%,transparent)]"
+                  >
+                    <CoverArtwork
+                      src={activeTrack?.coverUrl ?? ''}
+                      alt={activeTrack?.title ?? 'NOCTY'}
+                      className="w-full h-full border border-white/[0.16]"
+                      roundedClassName="rounded-[28px]"
+                    />
+                    {/* Subtle specular glass rim highlight */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-[28px] ring-1 ring-inset ring-white/[0.18]"
+                    />
+                  </motion.div>
+                </motion.div>
+              </AnimatePresence>
             ) : (
-              <div className="relative w-full h-full rounded-[28px] overflow-hidden border border-white/[0.14] bg-black/50 shadow-[0_28px_64px_rgba(0,0,0,0.65)] flex flex-col justify-between p-5">
+              <motion.div
+                initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: isPlaying ? 1.01 : 0.96 }}
+                transition={ARTWORK_SPRING}
+                className="relative z-10 w-full h-full rounded-[28px] overflow-hidden border border-white/[0.14] bg-black/50 shadow-[0_32px_72px_rgba(0,0,0,0.68),0_0_48px_-14px_color-mix(in_srgb,var(--glass-accent)_55%,transparent)] flex flex-col justify-between p-5"
+              >
                 {activeTrack?.coverUrl && (
                   <motion.img
                     src={activeTrack.coverUrl}
                     alt={activeTrack.title}
                     referrerPolicy="no-referrer"
-                    animate={isPlaying ? { scale: [1.04, 1.1, 1.04] } : { scale: 1.04 }}
+                    animate={
+                      isPlaying && !prefersReducedMotion
+                        ? { scale: [1.04, 1.1, 1.04] }
+                        : { scale: 1.04 }
+                    }
                     transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }}
                     className="absolute inset-0 w-full h-full object-cover opacity-55"
                   />
@@ -223,7 +339,7 @@ export function DesktopImmersionStage({
                     {activeTrack?.artist ?? 'Mode visual kanvas aktif'}
                   </p>
                 </div>
-              </div>
+              </motion.div>
             )}
           </div>
 

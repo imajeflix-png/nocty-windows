@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Heart,
   ListMusic,
@@ -19,7 +19,11 @@ import {
 import { formatTime, type RepeatMode } from '../../lib/playerLogic';
 import type { PlaybackState, Track } from '../../types/music';
 import { CoverArtwork } from '../common/CoverArtwork';
-import { APPLE_SPRING } from '../common/MotionPrimitives';
+import {
+  APPLE_SPRING,
+  ARTWORK_GLOW_SPRING,
+  ARTWORK_SPRING,
+} from '../common/MotionPrimitives';
 
 interface BottomPlayerBarProps {
   activeTrack: Track | null;
@@ -76,6 +80,7 @@ export function BottomPlayerBar({
   onToggleLyrics,
   onToggleQueuePanel,
 }: BottomPlayerBarProps) {
+  const prefersReducedMotion = useReducedMotion();
   const isPlaying = playbackState === 'PLAYING';
   const isLoading = playbackState === 'RESOLVING' || playbackState === 'BUFFERING';
   const safeDuration = durationSec > 0 ? durationSec : activeTrack?.durationSec ?? 30;
@@ -106,12 +111,56 @@ export function BottomPlayerBar({
           >
             {activeTrack ? (
               <>
-                <CoverArtwork
-                  src={activeTrack.coverUrl}
-                  alt={activeTrack.title}
-                  className="w-8 h-8"
-                  roundedClassName="rounded-full"
-                />
+                <div className="relative shrink-0 w-8 h-8">
+                  <motion.div
+                    aria-hidden="true"
+                    data-testid="pill-cover-glow-mini"
+                    animate={
+                      isPlaying && !prefersReducedMotion
+                        ? { opacity: [0.42, 0.72, 0.42], scale: [0.95, 1.24, 0.95] }
+                        : { opacity: isPlaying ? 0.55 : 0.3, scale: isPlaying ? 1.12 : 0.96 }
+                    }
+                    transition={
+                      isPlaying && !prefersReducedMotion
+                        ? { duration: 3.4, repeat: Infinity, ease: 'easeInOut' }
+                        : ARTWORK_GLOW_SPRING
+                    }
+                    className="pointer-events-none absolute -inset-1 rounded-full blur-md"
+                    style={{
+                      background: activeTrack.coverUrl
+                        ? `radial-gradient(circle, color-mix(in srgb, var(--glass-accent) 72%, transparent) 0%, transparent 72%)`
+                        : 'transparent',
+                    }}
+                  >
+                    {activeTrack.coverUrl && (
+                      <img
+                        src={activeTrack.coverUrl}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full rounded-full object-cover opacity-85 saturate-150"
+                      />
+                    )}
+                  </motion.div>
+                  <motion.div
+                    key={activeTrack.id}
+                    initial={prefersReducedMotion ? false : { opacity: 0.75, scale: 0.88 }}
+                    animate={{
+                      opacity: 1,
+                      scale: isPlaying ? 1.03 : 0.96,
+                    }}
+                    whileHover={prefersReducedMotion ? undefined : { scale: 1.08 }}
+                    whileTap={prefersReducedMotion ? undefined : { scale: 0.93 }}
+                    transition={ARTWORK_SPRING}
+                    className="relative z-10 w-8 h-8 rounded-full shadow-[0_4px_14px_rgba(0,0,0,0.45)] ring-1 ring-white/20"
+                  >
+                    <CoverArtwork
+                      src={activeTrack.coverUrl}
+                      alt={activeTrack.title}
+                      className="w-8 h-8"
+                      roundedClassName="rounded-full"
+                    />
+                  </motion.div>
+                </div>
                 <span className="text-[12px] font-medium text-slate-900 dark:text-white truncate min-w-0">
                   {activeTrack.title}
                 </span>
@@ -181,12 +230,69 @@ export function BottomPlayerBar({
                   aria-label={`Buka mode imersif untuk ${activeTrack.title}`}
                   className="min-w-0 flex-1 flex items-center gap-2 @[560px]:gap-2.5 text-left group/immersion cursor-pointer"
                 >
-                  <CoverArtwork
-                    src={activeTrack.coverUrl}
-                    alt={activeTrack.title}
-                    className="w-10 h-10 shrink-0 transition-transform duration-200 group-hover/immersion:scale-105"
-                    roundedClassName="rounded-xl"
-                  />
+                  <div className="relative shrink-0 w-10 h-10">
+                    {/* Floating ambient glow halo synced with artwork & accent */}
+                    <motion.div
+                      aria-hidden="true"
+                      data-testid="pill-cover-glow"
+                      animate={
+                        isPlaying && !prefersReducedMotion
+                          ? {
+                              opacity: [0.45, 0.78, 0.45],
+                              scale: [0.96, 1.28, 0.96],
+                              y: [0, -1, 0],
+                            }
+                          : {
+                              opacity: isPlaying ? 0.6 : 0.34,
+                              scale: isPlaying ? 1.14 : 0.98,
+                              y: 0,
+                            }
+                      }
+                      transition={
+                        isPlaying && !prefersReducedMotion
+                          ? { duration: 3.6, repeat: Infinity, ease: 'easeInOut' }
+                          : ARTWORK_GLOW_SPRING
+                      }
+                      className="pointer-events-none absolute -inset-1.5 rounded-2xl blur-md"
+                      style={{
+                        background:
+                          'radial-gradient(circle, color-mix(in srgb, var(--glass-accent) 70%, transparent) 0%, transparent 72%)',
+                      }}
+                    >
+                      {activeTrack.coverUrl && (
+                        <img
+                          src={activeTrack.coverUrl}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full rounded-2xl object-cover opacity-80 saturate-150"
+                        />
+                      )}
+                    </motion.div>
+
+                    {/* Spring-animated active album cover */}
+                    <motion.div
+                      key={activeTrack.id}
+                      initial={prefersReducedMotion ? false : { opacity: 0.72, scale: 0.88 }}
+                      animate={{
+                        opacity: 1,
+                        scale: isPlaying ? 1.03 : 0.96,
+                        y: isPlaying && !prefersReducedMotion ? -0.5 : 0,
+                      }}
+                      whileHover={
+                        prefersReducedMotion ? undefined : { scale: 1.07, y: -1 }
+                      }
+                      whileTap={prefersReducedMotion ? undefined : { scale: 0.94 }}
+                      transition={ARTWORK_SPRING}
+                      className="relative z-10 w-10 h-10 rounded-xl shadow-[0_6px_18px_rgba(0,0,0,0.48)] ring-1 ring-white/20"
+                    >
+                      <CoverArtwork
+                        src={activeTrack.coverUrl}
+                        alt={activeTrack.title}
+                        className="w-10 h-10 shrink-0"
+                        roundedClassName="rounded-xl"
+                      />
+                    </motion.div>
+                  </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-[13px] font-medium text-slate-900 dark:text-white truncate group-hover/immersion:opacity-85">
                       {activeTrack.title}
