@@ -21,7 +21,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -34,9 +33,10 @@ jobs:
           workspaces: './src-tauri -> target'
 
       - name: Install dependencies
+        shell: pwsh
         run: |
-          npm ci --include=optional --legacy-peer-deps
-          npm install --no-save --legacy-peer-deps @tauri-apps/cli-win32-x64-msvc
+          if (Test-Path package-lock.json) { Remove-Item package-lock.json -Force }
+          npm install --include=optional --legacy-peer-deps
 
       - name: Build Tauri v2 NSIS installer (.exe)
         run: npm run tauri build -- --bundles nsis --target x86_64-pc-windows-msvc
