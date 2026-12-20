@@ -254,7 +254,7 @@ export function TwinRoomAndSyncModal({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 pt-12"
     >
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 12 }}

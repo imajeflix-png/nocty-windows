@@ -7,6 +7,7 @@ import {
   ListMusic,
   Plus,
   Search,
+  Settings,
   SlidersHorizontal,
   User,
   Users,
@@ -25,6 +26,7 @@ interface SidebarProps {
   onNavigate: (route: DesktopRoute) => void;
   onCreatePlaylist: () => void;
   onOpenAppearance: () => void;
+  onOpenSettings: () => void;
   onOpenTwinRoom: () => void;
   onOpenAccount: () => void;
 }
@@ -39,6 +41,7 @@ export function Sidebar({
   onNavigate,
   onCreatePlaylist,
   onOpenAppearance,
+  onOpenSettings,
   onOpenTwinRoom,
   onOpenAccount,
 }: SidebarProps) {
@@ -206,13 +209,13 @@ export function Sidebar({
         })}
       </div>
 
-      {/* Subtle Frosted Account & Twin Room Footer Card */}
+      {/* Subtle Frosted Account, Settings & Twin Room Footer Card */}
       <div className="p-2.5 shrink-0">
-        <div className="w-full p-2 rounded-2xl bg-slate-900/5 dark:bg-white/[0.04] backdrop-blur-xl border border-slate-900/8 dark:border-white/[0.07] flex items-center gap-2">
+        <div className="w-full p-2 rounded-2xl bg-slate-900/5 dark:bg-white/[0.04] backdrop-blur-xl border border-slate-900/8 dark:border-white/[0.07] flex items-center gap-1.5">
           <button
             type="button"
             onClick={onOpenAccount}
-            className="min-w-0 flex-1 p-0.5 rounded-xl flex items-center gap-2.5 text-left hover:opacity-85 transition-opacity cursor-pointer"
+            className="min-w-0 flex-1 p-0.5 rounded-xl flex items-center gap-2 text-left hover:opacity-85 transition-opacity cursor-pointer"
           >
             <div className="w-8 h-8 rounded-full bg-slate-900/10 dark:bg-white/[0.1] flex items-center justify-center shrink-0">
               <User className="w-4 h-4 text-slate-900/80 dark:text-white/80" aria-hidden="true" />
@@ -230,13 +233,23 @@ export function Sidebar({
             onClick={onOpenTwinRoom}
             aria-label="Twin Room dan Sinkronisasi Playlist"
             title="Twin Room & Playlist Sync"
-            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+            className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
               hasActiveTwinRoom
                 ? 'bg-slate-900 text-white dark:bg-white dark:text-black'
                 : 'text-slate-900/55 hover:text-slate-900 hover:bg-slate-900/8 dark:text-white/60 dark:hover:text-white dark:hover:bg-white/[0.1]'
             }`}
           >
-            <Users className="w-4 h-4" aria-hidden="true" />
+            <Users className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Pengaturan NOCTY dan Dynamic Island"
+            title="Pengaturan"
+            className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 text-slate-900/55 hover:text-slate-900 hover:bg-slate-900/8 dark:text-white/60 dark:hover:text-white dark:hover:bg-white/[0.1] transition-colors cursor-pointer"
+          >
+            <Settings className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>

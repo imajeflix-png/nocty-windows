@@ -57,6 +57,7 @@ declare global {
 
 export const IPC_EVENT_PLAYER_STATE = 'nocty:player-state';
 export const IPC_EVENT_PLAYER_COMMAND = 'nocty:player-command';
+export const IPC_EVENT_MAIN_MINIMIZED = 'nocty:main-minimized';
 
 const SECURE_TOKEN_PREFIX = 'nocty-secure-token:';
 const OFFLINE_MANIFEST_PREVIEW_KEY = 'nocty-offline-manifest';
@@ -408,6 +409,50 @@ export function onPlayerState(
       window.removeEventListener(IPC_EVENT_PLAYER_STATE, domHandler);
     }
     bc?.close();
+    if (tauriUnlisten) {
+      tauriUnlisten();
+    }
+  };
+}
+
+export function onMainMinimized(handler: (minimized: boolean) => void): () => void {
+  let tauriUnlisten: TauriEventUnlisten | null = null;
+  let disposed = false;
+
+  const visibilityHandler = () => {
+    if (!disposed && typeof document !== 'undefined') {
+      handler(document.visibilityState === 'hidden');
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    const tauriListen = window.__TAURI__?.event?.listen;
+    if (tauriListen) {
+      void tauriListen<boolean>(IPC_EVENT_MAIN_MINIMIZED, (event) => {
+        if (!disposed && typeof event.payload === 'boolean') {
+          handler(event.payload);
+        }
+      })
+        .then((unlisten) => {
+          if (disposed) {
+            unlisten();
+          } else {
+            tauriUnlisten = unlisten;
+          }
+        })
+        .catch(() => {
+          // Safe fallback in preview
+        });
+    } else if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', visibilityHandler);
+    }
+  }
+
+  return () => {
+    disposed = true;
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', visibilityHandler);
+    }
     if (tauriUnlisten) {
       tauriUnlisten();
     }

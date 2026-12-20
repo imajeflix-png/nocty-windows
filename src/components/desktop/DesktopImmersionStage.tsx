@@ -16,6 +16,7 @@ import {
   SkipForward,
 } from 'lucide-react';
 import { formatTime, type RepeatMode } from '../../lib/playerLogic';
+import { findOfficialMvForTrack, type OfficialMvMatch } from '../../services/mvService';
 import type { LyricLine, PlaybackState, Track } from '../../types/music';
 import { CoverArtwork } from '../common/CoverArtwork';
 import {
@@ -23,6 +24,7 @@ import {
   ARTWORK_GLOW_SPRING,
   ARTWORK_SPRING,
 } from '../common/MotionPrimitives';
+import { useIsWindowMaximized } from '../layout/Titlebar';
 
 interface DesktopImmersionStageProps {
   activeTrack: Track | null;
@@ -34,6 +36,8 @@ interface DesktopImmersionStageProps {
   isLiked: boolean;
   lyricLines: LyricLine[];
   activeLyricIndex: number;
+  isLyricsLoading?: boolean;
+  isLyricsSynced?: boolean;
   isRadioMode: boolean;
   onClose: () => void;
   onTogglePlay: () => void;
@@ -47,6 +51,18 @@ interface DesktopImmersionStageProps {
   onStartRadio: () => void;
 }
 
+function sendYoutubeCommand(iframe: HTMLIFrameElement | null, func: string, args: unknown[] = []): void {
+  if (!iframe?.contentWindow) return;
+  try {
+    iframe.contentWindow.postMessage(
+      JSON.stringify({ event: 'command', func, args }),
+      'https://www.youtube.com'
+    );
+  } catch {
+    // Ignore cross-origin postMessage errors if iframe is still initializing
+  }
+}
+
 export function DesktopImmersionStage({
   activeTrack,
   playbackState,
@@ -57,6 +73,8 @@ export function DesktopImmersionStage({
   isLiked,
   lyricLines,
   activeLyricIndex,
+  isLyricsLoading = false,
+  isLyricsSynced = true,
   isRadioMode,
   onClose,
   onTogglePlay,
@@ -70,7 +88,15 @@ export function DesktopImmersionStage({
   onStartRadio,
 }: DesktopImmersionStageProps) {
   const [mediaMode, setMediaMode] = useState<'cover' | 'mv'>('cover');
+  const [mvMatch, setMvMatch] = useState<OfficialMvMatch | null>(null);
+  const [mvStatus, setMvStatus] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
+  const [iframeLoaded, setIframeLoaded] = useState(false);
+
+  const isMaximized = useIsWindowMaximized();
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
+  const lyricsScrollRef = useRef<HTMLDivElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const lastIframeTimeRef = useRef<number>(0);
 
   const prefersReducedMotion = useReducedMotion();
   const isPlaying = playbackState === 'PLAYING';
@@ -90,12 +116,97 @@ export function DesktopImmersionStage({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
+  // Reset lyrics scroll to top whenever active track changes
   useEffect(() => {
+    lyricsScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [activeTrack?.id]);
+
+  // Smooth auto-scroll active synced lyric line into center view
+  useEffect(() => {
+    if (!isLyricsSynced || activeLyricIndex < 0) return;
     activeLineRef.current?.scrollIntoView({
       behavior: 'smooth',
       block: 'center',
     });
-  }, [activeLyricIndex]);
+  }, [activeLyricIndex, isLyricsSynced]);
+
+  // Reset MV match when track changes & fetch Official MV when MV tab is active
+  useEffect(() => {
+    setMvMatch(null);
+    setMvStatus('idle');
+    setIframeLoaded(false);
+  }, [activeTrack?.id]);
+
+  useEffect(() => {
+    if (mediaMode !== 'mv' || !activeTrack) {
+      return;
+    }
+
+    const controller = new AbortController();
+    setMvStatus('loading');
+    setIframeLoaded(false);
+    lastIframeTimeRef.current = currentTimeSec;
+
+    void findOfficialMvForTrack(activeTrack, {
+      startSec: currentTimeSec,
+      signal: controller.signal,
+    })
+      .then((found) => {
+        if (controller.signal.aborted) return;
+        if (found) {
+          setMvMatch(found);
+          setMvStatus('ready');
+        } else {
+          setMvMatch(null);
+          setMvStatus('unavailable');
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setMvMatch(null);
+          setMvStatus('unavailable');
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+    // Intentionally re-fetch only when switching to MV tab or changing track
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mediaMode, activeTrack?.id]);
+
+  // Keep muted YouTube MV iframe synced with Play/Pause
+  useEffect(() => {
+    if (mediaMode !== 'mv' || mvStatus !== 'ready' || !iframeLoaded || !iframeRef.current) return;
+    sendYoutubeCommand(iframeRef.current, 'mute');
+    sendYoutubeCommand(iframeRef.current, isPlaying ? 'playVideo' : 'pauseVideo');
+  }, [isPlaying, mediaMode, mvStatus, iframeLoaded]);
+
+  // Keep muted YouTube MV iframe synced when user seeks by >2.5s
+  useEffect(() => {
+    if (mediaMode !== 'mv' || mvStatus !== 'ready' || !iframeLoaded || !iframeRef.current) return;
+    if (Math.abs(currentTimeSec - lastIframeTimeRef.current) > 2.5) {
+      sendYoutubeCommand(iframeRef.current, 'seekTo', [Math.floor(currentTimeSec), true]);
+    }
+    lastIframeTimeRef.current = currentTimeSec;
+  }, [currentTimeSec, mediaMode, mvStatus, iframeLoaded]);
+
+  const handleSeekWithMvSync = (sec: number) => {
+    lastIframeTimeRef.current = sec;
+    if (mediaMode === 'mv' && mvStatus === 'ready' && iframeLoaded && iframeRef.current) {
+      sendYoutubeCommand(iframeRef.current, 'seekTo', [Math.floor(sec), true]);
+    }
+    onSeek(sec);
+  };
+
+  const handleSeekToLyricWithMvSync = (line: LyricLine) => {
+    const targetSec = Math.max(0, line.timeMs / 1000);
+    lastIframeTimeRef.current = targetSec;
+    if (mediaMode === 'mv' && mvStatus === 'ready' && iframeLoaded && iframeRef.current) {
+      sendYoutubeCommand(iframeRef.current, 'seekTo', [Math.floor(targetSec), true]);
+    }
+    onSeekToLyric(line);
+  };
 
   return (
     <motion.div
@@ -106,7 +217,9 @@ export function DesktopImmersionStage({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 20, scale: 0.985 }}
       transition={APPLE_SPRING}
-      className="fixed inset-0 z-50 overflow-hidden bg-[#070709] text-white select-none flex flex-col"
+      className={`fixed inset-0 z-[50] overflow-hidden bg-[#070709] text-white select-none flex flex-col ${
+        isMaximized ? 'rounded-none' : 'rounded-xl'
+      }`}
     >
       {/* Blurred Cover Artwork Backdrop + Soft Dark Scrim */}
       {activeTrack?.coverUrl && (
@@ -120,11 +233,11 @@ export function DesktopImmersionStage({
       )}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/60 via-black/65 to-black/80 backdrop-blur-2xl"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/65 to-black/85 backdrop-blur-2xl"
       />
 
-      {/* Top Controls Bar */}
-      <header className="relative z-10 h-16 px-6 flex items-center justify-between shrink-0">
+      {/* Top Controls Bar (pt-11 clears custom Titlebar z-[9999]) */}
+      <header className="relative z-10 pt-11 pb-2 px-6 flex items-center justify-between shrink-0">
         <button
           type="button"
           onClick={onClose}
@@ -146,15 +259,15 @@ export function DesktopImmersionStage({
               }`}
             >
               <Radio className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{isRadioMode ? 'Radio Aktif' : 'Radio Tanpa Batas'}</span>
+              <span>{isRadioMode ? 'Radio Aktif' : 'Mulai Radio Tanpa Batas'}</span>
             </button>
           )}
         </div>
       </header>
 
       {/* 2-Column Immersion Stage */}
-      <div className="relative z-10 flex-1 min-h-0 max-w-6xl w-full mx-auto px-8 pb-10 grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-        {/* Left Column: Cover/MV Switch + Artwork + Transport + Flat Seek Bar */}
+      <div className="relative z-10 flex-1 min-h-0 max-w-6xl w-full mx-auto px-8 pb-8 grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+        {/* Left Column: Cover/MV Switch + Artwork/MV + Transport + Flat Seek Bar */}
         <div className="flex flex-col items-center lg:items-start max-w-[420px] w-full mx-auto space-y-5">
           {/* Cover / MV Capsule Switch */}
           <div className="p-1 rounded-full bg-white/[0.08] border border-white/[0.12] inline-flex items-center gap-1">
@@ -165,6 +278,7 @@ export function DesktopImmersionStage({
                   key={tab}
                   type="button"
                   onClick={() => setMediaMode(tab)}
+                  aria-pressed={active}
                   className={`relative h-7 px-3.5 rounded-full text-[12px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
                     active ? 'text-white' : 'text-white/55 hover:text-white'
                   }`}
@@ -194,7 +308,7 @@ export function DesktopImmersionStage({
             })}
           </div>
 
-          {/* Artwork or MV Stage Frame with Floating Ambient Glow & Spring Physics */}
+          {/* Artwork or Official MV Stage Frame with Floating Ambient Glow & Spring Physics */}
           <div className="relative w-full aspect-square max-w-[360px]">
             {/* Outer blurred artwork floating halo */}
             <motion.div
@@ -297,7 +411,6 @@ export function DesktopImmersionStage({
                       className="w-full h-full border border-white/[0.16]"
                       roundedClassName="rounded-[28px]"
                     />
-                    {/* Subtle specular glass rim highlight */}
                     <div
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-0 rounded-[28px] ring-1 ring-inset ring-white/[0.18]"
@@ -308,37 +421,74 @@ export function DesktopImmersionStage({
             ) : (
               <motion.div
                 initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: isPlaying ? 1.01 : 0.96 }}
+                animate={{ opacity: 1, scale: isPlaying ? 1.01 : 0.98 }}
                 transition={ARTWORK_SPRING}
-                className="relative z-10 w-full h-full rounded-[28px] overflow-hidden border border-white/[0.14] bg-black/50 shadow-[0_32px_72px_rgba(0,0,0,0.68),0_0_48px_-14px_color-mix(in_srgb,var(--glass-accent)_55%,transparent)] flex flex-col justify-between p-5"
+                className="relative z-10 w-full h-full rounded-[28px] overflow-hidden border border-white/[0.16] bg-black/70 shadow-[0_32px_72px_rgba(0,0,0,0.68),0_0_48px_-14px_color-mix(in_srgb,var(--glass-accent)_55%,transparent)] flex flex-col justify-between"
               >
-                {activeTrack?.coverUrl && (
-                  <motion.img
-                    src={activeTrack.coverUrl}
-                    alt={activeTrack.title}
-                    referrerPolicy="no-referrer"
-                    animate={
-                      isPlaying && !prefersReducedMotion
-                        ? { scale: [1.04, 1.1, 1.04] }
-                        : { scale: 1.04 }
-                    }
-                    transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }}
-                    className="absolute inset-0 w-full h-full object-cover opacity-55"
-                  />
+                {mvStatus === 'ready' && mvMatch ? (
+                  <>
+                    <iframe
+                      ref={iframeRef}
+                      src={mvMatch.embedUrl}
+                      title={`Official MV ${activeTrack?.title ?? ''}`}
+                      allow="autoplay; encrypted-media; picture-in-picture"
+                      allowFullScreen
+                      onLoad={() => {
+                        setIframeLoaded(true);
+                        sendYoutubeCommand(iframeRef.current, 'mute');
+                        sendYoutubeCommand(
+                          iframeRef.current,
+                          isPlaying ? 'playVideo' : 'pauseVideo'
+                        );
+                      }}
+                      className="absolute inset-0 w-full h-full border-0 bg-black"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/75 via-black/25 to-transparent"
+                    />
+                    <div className="relative z-10 p-3.5 mt-auto flex items-center justify-between gap-2 pointer-events-none">
+                      <span className="text-[11px] font-medium text-white/85 truncate drop-shadow">
+                        {mvMatch.title}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-black/55 border border-white/15 text-[10px] text-white/75 shrink-0">
+                        Audio Utama · Mute
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {activeTrack?.coverUrl && (
+                      <img
+                        src={activeTrack.coverUrl}
+                        alt={activeTrack.title}
+                        referrerPolicy="no-referrer"
+                        className="absolute inset-0 w-full h-full object-cover opacity-55"
+                      />
+                    )}
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-black/45 backdrop-blur-sm"
+                    />
+                    <div className="relative z-10 flex-1 flex flex-col items-center justify-center p-6 text-center gap-2.5">
+                      {mvStatus === 'loading' ? (
+                        <>
+                          <Loader2 className="w-6 h-6 animate-spin text-white/85" aria-hidden="true" />
+                          <p className="text-[12px] font-medium text-white/85">
+                            Mencari Official Music Video...
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <Film className="w-6 h-6 text-white/55" aria-hidden="true" />
+                          <p className="text-[12px] font-medium text-white/80">
+                            MV resmi belum tersedia
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  </>
                 )}
-                <div className="relative z-10 flex items-center justify-between">
-                  <span className="px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/15 text-[11px] font-medium text-white/85">
-                    Stage Visual · MV
-                  </span>
-                </div>
-                <div className="relative z-10 rounded-2xl bg-black/45 backdrop-blur-xl border border-white/15 p-3.5">
-                  <p className="text-[12px] font-medium text-white truncate">
-                    {activeTrack?.title ?? 'NOCTY Stage'}
-                  </p>
-                  <p className="text-[11px] text-white/60 truncate mt-0.5">
-                    {activeTrack?.artist ?? 'Mode visual kanvas aktif'}
-                  </p>
-                </div>
               </motion.div>
             )}
           </div>
@@ -381,7 +531,7 @@ export function DesktopImmersionStage({
                 step={0.25}
                 value={clampedTime}
                 disabled={!activeTrack}
-                onChange={(e) => onSeek(Number(e.target.value))}
+                onChange={(e) => handleSeekWithMvSync(Number(e.target.value))}
                 className="nocty-flat-range absolute inset-0 w-full h-full"
               />
             </div>
@@ -457,28 +607,47 @@ export function DesktopImmersionStage({
           </div>
         </div>
 
-        {/* Right Column: Synchronized Lyrics with 3-Tier Depth Blur */}
-        <div className="h-[62vh] overflow-y-auto px-4 py-20 no-scrollbar space-y-5">
-          {lyricLines.length > 0 ? (
+        {/* Right Column: LRCLIB Synchronized Lyrics with Auto-Scroll */}
+        <div
+          ref={lyricsScrollRef}
+          aria-label="Lirik tersinkronisasi"
+          className="h-[64vh] overflow-y-auto px-4 py-20 no-scrollbar space-y-5"
+        >
+          {isLyricsLoading ? (
+            <div className="h-full flex flex-col items-center justify-center gap-2.5 text-white/55 text-[14px]">
+              <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+              <span>Memuat lirik dari LRCLIB...</span>
+            </div>
+          ) : lyricLines.length > 0 ? (
             lyricLines.map((line, idx) => {
-              const distance = activeLyricIndex < 0 ? 2 : Math.abs(idx - activeLyricIndex);
-              const isActive = idx === activeLyricIndex;
-              const tierStyle =
-                distance === 0
-                  ? { opacity: 1, filter: 'blur(0px)', scale: 1.03 }
-                  : distance === 1
-                    ? { opacity: 0.55, filter: 'blur(1px)', scale: 0.99 }
-                    : { opacity: 0.25, filter: 'blur(2.5px)', scale: 0.96 };
+              const isActive = isLyricsSynced && idx === activeLyricIndex;
+
+              if (!isLyricsSynced) {
+                return (
+                  <p
+                    key={`plain-${idx}`}
+                    className="block w-full text-left text-[22px] leading-snug font-medium tracking-tight text-white/75"
+                  >
+                    {line.text}
+                  </p>
+                );
+              }
 
               return (
                 <motion.button
                   key={`${line.timeMs}-${idx}`}
                   ref={isActive ? activeLineRef : undefined}
                   type="button"
-                  onClick={() => onSeekToLyric(line)}
-                  animate={tierStyle}
-                  transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-                  className="block w-full text-left origin-left text-[26px] leading-snug font-semibold tracking-tight text-white cursor-pointer hover:opacity-90"
+                  onClick={() => handleSeekToLyricWithMvSync(line)}
+                  animate={
+                    isActive
+                      ? { opacity: 1, filter: 'blur(0px)', scale: 1.05 }
+                      : { opacity: 0.4, filter: 'blur(0.5px)', scale: 1 }
+                  }
+                  transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                  className={`block w-full text-left origin-left text-[26px] leading-snug tracking-tight text-white cursor-pointer hover:opacity-90 ${
+                    isActive ? 'font-bold' : 'font-semibold'
+                  }`}
                 >
                   {line.text}
                 </motion.button>
@@ -486,7 +655,7 @@ export function DesktopImmersionStage({
             })
           ) : (
             <div className="h-full flex items-center justify-center text-white/45 text-[14px]">
-              Lirik tersinkronisasi belum tersedia untuk lagu ini.
+              Lirik belum tersedia untuk lagu ini.
             </div>
           )}
         </div>

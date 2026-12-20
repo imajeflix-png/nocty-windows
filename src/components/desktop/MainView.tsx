@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
 import {
   CheckCircle2,
@@ -16,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatTime } from '../../lib/playerLogic';
-import type { AlbumRelease } from '../../services/itunesSearch';
+import { groupAlbumReleases, type AlbumRelease } from '../../services/itunesSearch';
 import type { LyricLine, Track } from '../../types/music';
 import type { DesktopPlaylist, DesktopRoute } from '../../types/navigation';
 import { CoverArtwork } from '../common/CoverArtwork';
@@ -43,11 +44,15 @@ interface MainViewProps {
   isPlaying: boolean;
   lyricLines: LyricLine[];
   activeLyricIndex: number;
+  isLyricsLoading?: boolean;
+  isLyricsSynced?: boolean;
+  activeMood?: string | null;
   rightPanelOpen: boolean;
   onGoBack: () => void;
   onGoForward: () => void;
   onSearchChange: (q: string) => void;
   onRetrySearch: () => void;
+  onSelectMood: (moodLabel: string, moodQuery: string) => void;
   onNavigate: (route: DesktopRoute) => void;
   onToggleRightPanel: () => void;
   onPlayTrack: (track: Track, queueContext?: Track[]) => void;
@@ -59,6 +64,15 @@ interface MainViewProps {
   onRemoveTrackFromPlaylist: (playlistId: string, trackId: string) => void;
   onOpenPlaylistSync: () => void;
 }
+
+const MOOD_CHIPS: ReadonlyArray<{ label: string; query: string }> = [
+  { label: 'Santai', query: 'santai chill akustik' },
+  { label: 'Fokus', query: 'fokus belajar instrumental lofi' },
+  { label: 'Galau', query: 'galau malam indonesia' },
+  { label: 'Energi', query: 'energi gym upbeat pop' },
+  { label: 'Malam', query: 'lagu malam indie tenang' },
+  { label: 'Indie', query: 'indie indonesia hits' },
+];
 
 const DISCOVERY_ARTISTS = [
   'Hindia',
@@ -93,11 +107,15 @@ export function MainView({
   isPlaying,
   lyricLines,
   activeLyricIndex,
+  isLyricsLoading = false,
+  isLyricsSynced = true,
+  activeMood = null,
   rightPanelOpen,
   onGoBack,
   onGoForward,
   onSearchChange,
   onRetrySearch,
+  onSelectMood,
   onNavigate,
   onToggleRightPanel,
   onPlayTrack,
@@ -111,6 +129,58 @@ export function MainView({
 }: MainViewProps) {
   const isTypingSearch = searchQuery.trim().length > 0;
   const defaultPlaylistId = playlists[0]?.id;
+  const activeLyricsRowRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (activeRoute.kind === 'lyrics' && isLyricsSynced && activeLyricIndex >= 0) {
+      activeLyricsRowRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }
+  }, [activeRoute.kind, activeLyricIndex, isLyricsSynced]);
+
+  const searchAlbums = useMemo(() => groupAlbumReleases(searchResults).slice(0, 6), [searchResults]);
+  const searchArtists = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Array<{ name: string; coverUrl: string }> = [];
+    for (const t of searchResults) {
+      const key = t.artist.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push({ name: t.artist, coverUrl: t.coverUrl });
+      }
+      if (out.length >= 6) break;
+    }
+    return out;
+  }, [searchResults]);
+
+  const renderMoodChips = () => (
+    <div
+      role="group"
+      aria-label="Filter Mood dan Genre"
+      className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+    >
+      {MOOD_CHIPS.map((chip) => {
+        const selected = activeMood === chip.label;
+        return (
+          <button
+            key={chip.label}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => onSelectMood(chip.label, chip.query)}
+            className={`h-8 px-4 rounded-full text-[12px] font-medium shrink-0 border transition-colors cursor-pointer ${
+              selected
+                ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-black dark:border-white'
+                : 'bg-slate-900/5 hover:bg-slate-900/10 border-slate-900/10 text-slate-900/75 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] dark:border-white/[0.08] dark:text-white/80'
+            }`}
+          >
+            {chip.label}
+          </button>
+        );
+      })}
+    </div>
+  );
 
   const renderTrackRow = (
     track: Track,
@@ -252,56 +322,166 @@ export function MainView({
     );
   };
 
-  const renderSearchResults = () => (
-    <section aria-label="Hasil Pencarian" className="space-y-4">
-      <div className="flex items-baseline justify-between">
-        <h1 className="text-xl font-bold tracking-tight">
-          Hasil untuk &ldquo;{searchQuery.trim()}&rdquo;
-        </h1>
-        {!isSearching && !searchError && (
-          <span className="text-[12px] text-slate-900/45 dark:text-white/45 tabular-nums">
-            {searchResults.length} lagu
-          </span>
-        )}
-      </div>
+  const renderSearchResults = () => {
+    const topResult = searchResults[0];
+    return (
+      <section aria-label="Hasil Pencarian" className="space-y-6">
+        <div className="flex items-baseline justify-between">
+          <h1 className="text-xl font-bold tracking-tight">
+            Hasil untuk &ldquo;{searchQuery.trim()}&rdquo;
+          </h1>
+          {!isSearching && !searchError && (
+            <span className="text-[12px] text-slate-900/45 dark:text-white/45 tabular-nums">
+              {searchResults.length} lagu
+            </span>
+          )}
+        </div>
 
-      {isSearching ? (
-        <div className="space-y-2" aria-label="Memuat hasil pencarian">
-          {Array.from({ length: 6 }).map((_, idx) => (
-            <div
-              key={idx}
-              className="h-14 rounded-xl bg-slate-900/6 dark:bg-white/[0.04] animate-pulse"
-            />
-          ))}
-        </div>
-      ) : searchError ? (
-        <div className="py-12 text-center space-y-3">
-          <p className="text-[13px] text-slate-900/60 dark:text-white/60">{searchError}</p>
-          <button
-            type="button"
-            onClick={onRetrySearch}
-            className="h-8 px-4 rounded-full bg-slate-900 text-white dark:bg-white dark:text-black text-[12px] font-semibold hover:opacity-90 transition-opacity cursor-pointer"
-          >
-            Coba Lagi
-          </button>
-        </div>
-      ) : searchResults.length === 0 ? (
-        <div className="py-16 text-center space-y-1.5">
-          <p className="text-[14px] font-medium opacity-85">Lagu tidak ditemukan</p>
-          <p className="text-[12px] text-slate-900/45 dark:text-white/45">
-            Coba kata kunci lain seperti Hindia, Tulus, atau judul lagu.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-0.5">
-          {searchResults.map((track, idx) => renderTrackRow(track, idx, searchResults))}
-        </div>
-      )}
-    </section>
-  );
+        {renderMoodChips()}
+
+        {isSearching ? (
+          <div className="space-y-2" aria-label="Memuat hasil pencarian">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="h-14 rounded-xl bg-slate-900/6 dark:bg-white/[0.04] animate-pulse"
+              />
+            ))}
+          </div>
+        ) : searchError ? (
+          <div className="py-12 text-center space-y-3">
+            <p className="text-[13px] text-slate-900/60 dark:text-white/60">{searchError}</p>
+            <button
+              type="button"
+              onClick={onRetrySearch}
+              className="h-8 px-4 rounded-full bg-slate-900 text-white dark:bg-white dark:text-black text-[12px] font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              Coba Lagi
+            </button>
+          </div>
+        ) : searchResults.length === 0 ? (
+          <div className="py-16 text-center space-y-1.5">
+            <p className="text-[14px] font-medium opacity-85">Lagu tidak ditemukan</p>
+            <p className="text-[12px] text-slate-900/45 dark:text-white/45">
+              Coba kata kunci lain seperti Hindia, Tulus, atau suasana seperti &ldquo;galau malam&rdquo;.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-7">
+            {/* Top Result + Tracks */}
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
+              {topResult && (
+                <div className="lg:col-span-2 space-y-2.5">
+                  <h2 className="text-[15px] font-semibold tracking-tight">Top Result</h2>
+                  <button
+                    type="button"
+                    onClick={() => onPlayTrack(topResult, searchResults)}
+                    className="group relative w-full p-4 rounded-2xl bg-slate-900/6 hover:bg-slate-900/12 border border-slate-900/8 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] dark:border-white/[0.08] text-left transition-colors cursor-pointer space-y-3 overflow-hidden"
+                  >
+                    <CoverArtwork
+                      src={topResult.coverUrl}
+                      alt={topResult.title}
+                      className="w-24 h-24 shadow-lg"
+                      roundedClassName="rounded-xl"
+                    />
+                    <div className="min-w-0 pr-10">
+                      <div className="text-[18px] font-bold tracking-tight truncate">
+                        {topResult.title}
+                      </div>
+                      <div className="text-[13px] text-slate-900/60 dark:text-white/60 truncate mt-0.5">
+                        {topResult.artist}
+                        {topResult.album ? ` · ${topResult.album}` : ''}
+                      </div>
+                    </div>
+                    <span className="absolute right-4 bottom-4 w-10 h-10 rounded-full bg-slate-900 text-white dark:bg-white dark:text-black flex items-center justify-center shadow-lg transition-transform group-hover:scale-105">
+                      <Play className="w-4 h-4 fill-current ml-0.5" aria-hidden="true" />
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              <div className="lg:col-span-3 space-y-2">
+                <h2 className="text-[15px] font-semibold tracking-tight">Tracks</h2>
+                <div className="space-y-0.5">
+                  {searchResults.slice(0, 5).map((track, idx) => renderTrackRow(track, idx, searchResults))}
+                </div>
+              </div>
+            </div>
+
+            {/* Albums & Artists */}
+            {(searchAlbums.length > 0 || searchArtists.length > 0) && (
+              <div className="space-y-4">
+                <h2 className="text-[15px] font-semibold tracking-tight">Albums &amp; Artists</h2>
+                <div className="flex gap-3 overflow-x-auto pb-1 no-scrollbar">
+                  {searchArtists.map((artist) => (
+                    <button
+                      key={artist.name}
+                      type="button"
+                      onClick={() => onSearchChange(artist.name)}
+                      className="shrink-0 w-[108px] p-2.5 rounded-2xl bg-slate-900/5 hover:bg-slate-900/10 border border-slate-900/8 dark:bg-white/[0.04] dark:hover:bg-white/[0.09] dark:border-white/[0.06] flex flex-col items-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <CoverArtwork
+                        src={artist.coverUrl}
+                        alt={artist.name}
+                        className="w-16 h-16"
+                        roundedClassName="rounded-full"
+                      />
+                      <span className="text-[12px] font-medium truncate w-full text-center">
+                        {artist.name}
+                      </span>
+                    </button>
+                  ))}
+                  {searchAlbums.slice(0, 4).map((album) => (
+                    <button
+                      key={album.id}
+                      type="button"
+                      onClick={() =>
+                        onNavigate({
+                          kind: 'album',
+                          albumId: album.id,
+                          title: album.title,
+                          artist: album.artist,
+                          coverUrl: album.coverUrl,
+                          releaseYear: album.releaseYear,
+                          tracks: album.tracks,
+                        })
+                      }
+                      className="shrink-0 w-[124px] p-2.5 rounded-2xl bg-slate-900/5 hover:bg-slate-900/10 border border-slate-900/8 dark:bg-white/[0.04] dark:hover:bg-white/[0.09] dark:border-white/[0.06] text-left transition-colors cursor-pointer space-y-2"
+                    >
+                      <CoverArtwork
+                        src={album.coverUrl}
+                        alt={album.title}
+                        className="w-full aspect-square"
+                        roundedClassName="rounded-xl"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[12px] font-semibold truncate">{album.title}</div>
+                        <div className="text-[11px] text-slate-900/50 dark:text-white/50 truncate">
+                          {album.artist}
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Remaining Tracks */}
+            {searchResults.length > 5 && (
+              <div className="space-y-1">
+                {searchResults.slice(5).map((track, idx) => renderTrackRow(track, idx + 5, searchResults))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    );
+  };
 
   const renderHome = () => (
     <div className="space-y-7">
+      {renderMoodChips()}
+
       {/* Quick Picks 2-Column Clean Grid */}
       <section aria-label="Quick Picks">
         <h1 className="text-[22px] font-bold tracking-tight mb-4">Quick Picks</h1>
@@ -464,9 +644,11 @@ export function MainView({
       <div>
         <h1 className="text-[22px] font-bold tracking-tight">Cari Musik</h1>
         <p className="text-[13px] text-slate-900/50 dark:text-white/50 mt-1">
-          Ketik judul lagu atau nama artis di kolom pencarian di atas untuk memutar langsung.
+          Ketik judul lagu, artis, album, atau pilih suasana mood untuk memutar langsung.
         </p>
       </div>
+
+      {renderMoodChips()}
 
       <div className="grid grid-cols-4 gap-3">
         {DISCOVERY_ARTISTS.map((artist) => (
@@ -689,23 +871,45 @@ export function MainView({
           </div>
 
           <div className="space-y-4 pt-2">
-            {lyricLines.map((line, idx) => {
-              const isActive = idx === activeLyricIndex;
-              return (
-                <button
-                  key={`${line.timeMs}-${idx}`}
-                  type="button"
-                  onClick={() => onSeekToLyric(line)}
-                  className={`block w-full text-left text-2xl font-semibold tracking-tight leading-snug transition-colors cursor-pointer ${
-                    isActive
-                      ? 'text-slate-900 dark:text-white'
-                      : 'text-slate-900/30 hover:text-slate-900/65 dark:text-white/30 dark:hover:text-white/65'
-                  }`}
-                >
-                  {line.text}
-                </button>
-              );
-            })}
+            {isLyricsLoading ? (
+              <div className="flex items-center gap-2 text-[14px] text-slate-900/50 dark:text-white/50 py-8">
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                <span>Memuat lirik dari LRCLIB...</span>
+              </div>
+            ) : lyricLines.length > 0 ? (
+              lyricLines.map((line, idx) => {
+                const isActive = isLyricsSynced && idx === activeLyricIndex;
+                if (!isLyricsSynced) {
+                  return (
+                    <p
+                      key={`plain-${idx}`}
+                      className="text-xl font-medium tracking-tight leading-snug text-slate-900/75 dark:text-white/75"
+                    >
+                      {line.text}
+                    </p>
+                  );
+                }
+                return (
+                  <button
+                    key={`${line.timeMs}-${idx}`}
+                    ref={isActive ? activeLyricsRowRef : undefined}
+                    type="button"
+                    onClick={() => onSeekToLyric(line)}
+                    className={`block w-full text-left text-2xl tracking-tight leading-snug transition-all cursor-pointer origin-left ${
+                      isActive
+                        ? 'text-slate-900 dark:text-white font-bold scale-[1.03]'
+                        : 'text-slate-900/35 hover:text-slate-900/70 dark:text-white/40 dark:hover:text-white/75 font-semibold'
+                    }`}
+                  >
+                    {line.text}
+                  </button>
+                );
+              })
+            ) : (
+              <p className="text-[13px] text-slate-900/45 dark:text-white/45 py-8">
+                Lirik belum tersedia untuk lagu ini.
+              </p>
+            )}
           </div>
         </>
       ) : (
@@ -835,8 +1039,8 @@ export function MainView({
         </button>
       </header>
 
-      {/* Main Content (with pb-28 clearance so bottom rows scroll above Floating Player Pill) */}
-      <div className="flex-1 px-6 pb-28 pt-2">{renderBody()}</div>
+      {/* Main Content (with pb-32 clearance so bottom rows scroll above Floating Player Pill) */}
+      <div className="flex-1 px-6 pb-32 pt-2">{renderBody()}</div>
     </main>
   );
 }

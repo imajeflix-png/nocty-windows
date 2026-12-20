@@ -1900,3 +1900,115 @@ pub async fn resolve_full_stream(
         duration_sec: primary.duration_sec,
     })
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfficialMvResult {
+    pub video_id: String,
+    pub title: String,
+}
+
+fn score_mv_title(candidate_title: &str, expected_title: &str, expected_artist: &str) -> i32 {
+    let lower = candidate_title.to_lowercase();
+    let mut score: i32 = 0;
+
+    if lower.contains("official music video") {
+        score += 100;
+    } else if lower.contains("official video") || lower.contains("official mv") {
+        score += 80;
+    } else if lower.contains("mv") {
+        score += 30;
+    }
+
+    if lower.contains("lyric") || lower.contains("lyrics") {
+        score -= 90;
+    }
+    if lower.contains("karaoke")
+        || lower.contains("cover")
+        || lower.contains("reaction")
+        || lower.contains("teaser")
+        || lower.contains("trailer")
+        || lower.contains("shorts")
+    {
+        score -= 120;
+    }
+
+    let norm_cand = normalize_text(candidate_title);
+    for word in normalize_text(expected_title).split_whitespace() {
+        if word.len() > 2 && norm_cand.contains(word) {
+            score += 20;
+        }
+    }
+    for word in normalize_text(expected_artist).split_whitespace() {
+        if word.len() > 2 && norm_cand.contains(word) {
+            score += 15;
+        }
+    }
+
+    score
+}
+
+#[tauri::command]
+pub async fn search_official_mv(
+    title: String,
+    artist: String,
+    resolver_state: State<'_, AudioResolverState>,
+) -> Result<Option<OfficialMvResult>, String> {
+    let clean_title = title.trim();
+    let clean_artist = artist.trim();
+    if clean_title.is_empty() {
+        return Ok(None);
+    }
+
+    let query = format!("{clean_title} {clean_artist} official music video")
+        .trim()
+        .to_string();
+    let client = &resolver_state.client;
+    let visitor_data = fetch_web_remix_visitor_data(client).await;
+
+    let mut candidates: Vec<CatalogTrack> =
+        search_web_remix(client, &query, visitor_data.as_deref(), false).await;
+
+    if candidates.len() < 4 {
+        let mut join_set = JoinSet::new();
+        for mirror in INVIDIOUS_MIRRORS {
+            let c = client.clone();
+            let q = query.clone();
+            let m = (*mirror).to_string();
+            join_set.spawn(async move { search_invidious_mirror(&c, &m, &q).await });
+        }
+        while let Some(res) = join_set.join_next().await {
+            if let Ok(mut found) = res {
+                candidates.append(&mut found);
+            }
+        }
+    }
+
+    let mut best: Option<(i32, OfficialMvResult)> = None;
+    let mut seen_ids = HashSet::new();
+
+    for track in candidates {
+        let Some(vid) = track.video_id else {
+            continue;
+        };
+        if !is_valid_video_id(&vid) || !seen_ids.insert(vid.clone()) {
+            continue;
+        }
+        let s = score_mv_title(&track.title, clean_title, clean_artist);
+        if s < -40 {
+            continue;
+        }
+        let should_replace = best.as_ref().map(|(bs, _)| s > *bs).unwrap_or(true);
+        if should_replace {
+            best = Some((
+                s,
+                OfficialMvResult {
+                    video_id: vid,
+                    title: track.title,
+                },
+            ));
+        }
+    }
+
+    Ok(best.map(|(_, mv)| mv))
+}

@@ -384,6 +384,9 @@ export class AudioEngine {
     });
 
     on('timeupdate', () => {
+      if (this.snapshot.state === 'RESOLVING') {
+        return;
+      }
       const nextTime = Number.isFinite(this.audio.currentTime)
         ? this.audio.currentTime
         : this.snapshot.currentTimeSec;
@@ -403,12 +406,18 @@ export class AudioEngine {
     });
 
     on('loadedmetadata', () => {
+      if (this.snapshot.state === 'RESOLVING') {
+        return;
+      }
       if (Number.isFinite(this.audio.duration) && this.audio.duration > 0) {
         this.updateSnapshot({ durationSec: this.audio.duration });
       }
     });
 
     on('progress', () => {
+      if (this.snapshot.state === 'RESOLVING') {
+        return;
+      }
       const dur =
         Number.isFinite(this.audio.duration) && this.audio.duration > 0
           ? this.audio.duration
@@ -567,6 +576,10 @@ export class AudioEngine {
     this.activeCandidateIndex = 0;
 
     this.audio.pause();
+    this.audio.currentTime = 0;
+    if (this.audio.src) {
+      this.audio.src = '';
+    }
     this.updateSnapshot({
       state: 'RESOLVING',
       currentTrack: track,
@@ -708,6 +721,7 @@ export class AudioEngine {
 
       try {
         this.audio.src = candidate.url;
+        this.audio.currentTime = 0;
         this.audio.load();
         this.armStallWatchdog(generation);
         await this.audio.play();

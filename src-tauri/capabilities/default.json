@@ -1,10 +1,15 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capabilities for NOCTY Desktop main window",
-  "windows": ["main"],
+  "description": "Default capabilities for NOCTY Desktop main and Dynamic Island notch windows",
+  "windows": ["main", "notch"],
   "permissions": [
     "core:default",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging",
+    "core:window:allow-is-maximized",
     "fs:default",
     "allow-audio-commands"
   ]

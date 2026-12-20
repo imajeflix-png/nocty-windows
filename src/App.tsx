@@ -5,10 +5,21 @@ import { DesktopImmersionStage } from './components/desktop/DesktopImmersionStag
 import { MainView } from './components/desktop/MainView';
 import { RightPanel } from './components/desktop/RightPanel';
 import { Sidebar } from './components/layout/Sidebar';
-import { AppearanceSettingsModal } from './components/modals/AppearanceSettingsModal';
+import { Titlebar } from './components/layout/Titlebar';
+import {
+  AppearanceSettingsModal,
+  type SettingsModalTab,
+} from './components/modals/AppearanceSettingsModal';
 import { TwinRoomAndSyncModal } from './components/modals/TwinRoomAndSyncModal';
 import { useMusicPlayer } from './hooks/useMusicPlayer';
 import { extractCoverAccentColor } from './lib/accentColor';
+import { isDesktopRuntime, onMainMinimized, setNotchVisible } from './lib/desktopBridge';
+import {
+  loadStoredDynamicIslandConfig,
+  saveStoredDynamicIslandConfig,
+  shouldShowDynamicIsland,
+  type DynamicIslandConfig,
+} from './lib/dynamicIslandConfig';
 import {
   applyGlassConfigToRoot,
   loadStoredGlassConfig,
@@ -21,10 +32,8 @@ import { directMessageService, type TwinDirectMessage } from './realtime/DirectM
 import { twinRoomService, type TwinRoomSnapshot } from './realtime/TwinRoomService';
 import { authSyncService, type AuthSyncState, type UserProfile } from './services/AuthSyncService';
 import { librarySyncService } from './services/LibrarySyncService';
-import {
-  buildPreviewLyricsForTrack,
-  type AlbumRelease,
-} from './services/itunesSearch';
+import { fetchLyricsForTrack } from './services/LyricsService';
+import type { AlbumRelease } from './services/itunesSearch';
 import type { PlaylistMetadata, Track } from './types/music';
 import type { DesktopPlaylist, DesktopRoute } from './types/navigation';
 
@@ -62,10 +71,16 @@ export default function App() {
   // Appearance (Dark/Light, Kaca/Liquid, real-time glass sliders + dynamic accent)
   const [glassConfig, setGlassConfig] = useState<GlassConfig>(() => loadStoredGlassConfig());
 
+  // Dynamic Island overlay settings (persisted in localStorage)
+  const [dynamicIslandConfig, setDynamicIslandConfig] = useState<DynamicIslandConfig>(() =>
+    loadStoredDynamicIslandConfig()
+  );
+  const [isWindowMinimized, setIsWindowMinimized] = useState(false);
+
   // Overlay & Shell UI states
   const [isPlayerMinimized, setIsPlayerMinimized] = useState(false);
   const [isImmersionOpen, setIsImmersionOpen] = useState(false);
-  const [isAppearanceOpen, setIsAppearanceOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsModalTab | null>(null);
   const [twinModalTab, setTwinModalTab] = useState<'account' | 'twin' | 'sync' | null>(null);
   const [authState, setAuthState] = useState<AuthSyncState>(() => authSyncService.getState());
 
@@ -105,8 +120,14 @@ export default function App() {
       ]
   );
 
-  // Collapsible Right Panel
+  // Collapsible Right Panel + Toast + Mood + Lyrics Sync State
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [activeMood, setActiveMood] = useState<string | null>(null);
+  const [isLyricsLoading, setIsLyricsLoading] = useState(false);
+  const [isLyricsSynced, setIsLyricsSynced] = useState(true);
+  const consecutiveSkipCountRef = useRef(0);
+  const autoQueueInFlightRef = useRef<string | null>(null);
 
   const likedIds = useMemo(() => new Set(likedTracks.map((t) => t.id)), [likedTracks]);
 
@@ -118,11 +139,52 @@ export default function App() {
     return Array.from(map.values());
   }, [topTracks, searchResults, likedTracks]);
 
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = window.setTimeout(() => setToastMessage(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [toastMessage]);
+
+  const playerNextRef = useRef<() => Promise<void>>(async () => {});
+
+  const handleTrackFailed = useCallback(
+    (failedTrack: Track, errorMessage: string) => {
+      if (!isDesktopRuntime() && !defaultStreamResolver.hasFullTrackResolver()) {
+        showToast(`${failedTrack.title}: ${errorMessage}`);
+        return;
+      }
+      if (consecutiveSkipCountRef.current >= 2) {
+        consecutiveSkipCountRef.current = 0;
+        showToast(`Gagal memutar ${failedTrack.title}. ${errorMessage}`);
+        return;
+      }
+      consecutiveSkipCountRef.current += 1;
+      showToast(`Melewati "${failedTrack.title}" (${errorMessage})`);
+      window.setTimeout(() => {
+        void playerNextRef.current();
+      }, 450);
+    },
+    [showToast]
+  );
+
   const player = useMusicPlayer({
     initialQueue: topTracks,
     initialTrack,
     catalog: allCatalog,
+    onTrackFailed: handleTrackFailed,
   });
+
+  playerNextRef.current = player.next;
+
+  useEffect(() => {
+    if (player.snapshot.state === 'PLAYING') {
+      consecutiveSkipCountRef.current = 0;
+    }
+  }, [player.snapshot.state]);
 
   const offlineIds = useMemo(
     () => new Set(player.offlineTracks.map((t) => t.id)),
@@ -137,6 +199,31 @@ export default function App() {
     applyGlassConfigToRoot(glassConfig);
     saveStoredGlassConfig(glassConfig);
   }, [glassConfig]);
+
+  // Persist Dynamic Island config in localStorage
+  useEffect(() => {
+    saveStoredDynamicIslandConfig(dynamicIslandConfig);
+  }, [dynamicIslandConfig]);
+
+  // Track main window minimize state (native Tauri event with visibilitychange fallback)
+  useEffect(() => {
+    return onMainMinimized(setIsWindowMinimized);
+  }, []);
+
+  // Show/hide Dynamic Island overlay and immediately sync current playback state
+  const broadcastPlayerStateRef = useRef(player.broadcastPlayerState);
+  broadcastPlayerStateRef.current = player.broadcastPlayerState;
+  const isPlayingNow = player.snapshot.state === 'PLAYING';
+  useEffect(() => {
+    const visible = shouldShowDynamicIsland(dynamicIslandConfig, {
+      isPlaying: isPlayingNow,
+      isWindowMinimized,
+    });
+    void setNotchVisible(visible);
+    if (visible) {
+      broadcastPlayerStateRef.current();
+    }
+  }, [dynamicIslandConfig, isPlayingNow, isWindowMinimized]);
 
   // Extract subtle adaptive cover accent when active track changes
   useEffect(() => {
@@ -314,6 +401,17 @@ export default function App() {
     setIsSearching(true);
     setSearchError(null);
 
+    const filterLocalCatalog = (query: string): Track[] => {
+      const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+      if (terms.length === 0) return [];
+      return catalogRef.current.filter((track) => {
+        const haystack = [track.title, track.artist, track.album ?? '', track.genre ?? '']
+          .join(' ')
+          .toLowerCase();
+        return terms.every((term) => haystack.includes(term));
+      });
+    };
+
     const timerId = window.setTimeout(() => {
       void searchCatalog(clean, {
         limit: 20,
@@ -321,17 +419,28 @@ export default function App() {
       })
         .then((tracks) => {
           if (!controller.signal.aborted) {
-            setSearchResults(tracks);
+            const resolved =
+              tracks.length > 0 || isDesktopRuntime() ? tracks : filterLocalCatalog(clean);
+            setSearchResults(resolved);
             setIsSearching(false);
           }
         })
         .catch((err) => {
           if (controller.signal.aborted) return;
           if (err instanceof DOMException && err.name === 'AbortError') return;
+          if (!isDesktopRuntime()) {
+            const localFallback = filterLocalCatalog(clean);
+            if (localFallback.length > 0) {
+              setSearchResults(localFallback);
+              setSearchError(null);
+              setIsSearching(false);
+              return;
+            }
+          }
           setSearchError('Tidak dapat memuat hasil pencarian. Periksa koneksi internet.');
           setIsSearching(false);
         });
-    }, 260);
+    }, 350);
 
     return () => {
       window.clearTimeout(timerId);
@@ -339,12 +448,41 @@ export default function App() {
     };
   }, [searchQuery, searchTriggerCount]);
 
-  // Sync active lyrics whenever activeTrack changes
+  // Fetch real LRCLIB synced lyrics whenever activeTrack changes
   const setLyricsRef = useRef(player.setLyrics);
   setLyricsRef.current = player.setLyrics;
   useEffect(() => {
-    setLyricsRef.current(buildPreviewLyricsForTrack(player.activeTrack));
-  }, [player.activeTrack]);
+    const track = player.activeTrack;
+    if (!track) {
+      setLyricsRef.current([]);
+      setIsLyricsLoading(false);
+      setIsLyricsSynced(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setIsLyricsLoading(true);
+    setLyricsRef.current([]);
+
+    void fetchLyricsForTrack(track, { signal: controller.signal })
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setLyricsRef.current(res.lines);
+        setIsLyricsSynced(res.isSynced);
+        setIsLyricsLoading(false);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setLyricsRef.current([]);
+        setIsLyricsSynced(false);
+        setIsLyricsLoading(false);
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [player.activeTrack?.id]);
 
   // History navigation
   const handleNavigate = useCallback(
@@ -431,9 +569,21 @@ export default function App() {
     [offlineIds, player]
   );
 
-  const handleStartRadioFromActive = useCallback(() => {
+  const handleStartRadioFromActive = useCallback(async () => {
     const seedTrack = player.activeTrack ?? topTracks[0];
     if (!seedTrack) return;
+    let pool = allCatalog;
+    try {
+      const related = await searchCatalog(`${seedTrack.artist} ${seedTrack.genre ?? ''}`.trim(), {
+        limit: 12,
+      });
+      if (related.length > 0) {
+        const seen = new Set(pool.map((t) => t.id));
+        pool = [...pool, ...related.filter((t) => !seen.has(t.id))];
+      }
+    } catch {
+      // Fall back to already loaded catalog
+    }
     void player.startRadio(
       {
         trackId: seedTrack.id,
@@ -444,9 +594,31 @@ export default function App() {
         region: seedTrack.region,
         language: seedTrack.language,
       },
-      allCatalog
+      pool
     );
-  }, [player, topTracks, allCatalog]);
+    showToast(`Radio tanpa batas dimulai dari ${seedTrack.artist}`);
+  }, [player, topTracks, allCatalog, showToast]);
+
+  const handleSelectMood = useCallback(
+    (moodLabel: string, moodQuery: string) => {
+      setActiveMood(moodLabel);
+      showToast(`Memuat playlist mood ${moodLabel}...`);
+      void searchCatalog(moodQuery, { limit: 15 })
+        .then((tracks) => {
+          if (tracks.length > 0) {
+            setSearchResults(tracks);
+            void player.playTrack(tracks[0], tracks);
+            showToast(`Memutar mood ${moodLabel} (${tracks.length} lagu)`);
+          } else {
+            showToast(`Belum ada lagu untuk mood ${moodLabel}`);
+          }
+        })
+        .catch(() => {
+          showToast('Tidak dapat memuat daftar lagu mood.');
+        });
+    },
+    [player, showToast]
+  );
 
   const handleCreatePlaylist = useCallback(() => {
     void librarySyncService
@@ -510,8 +682,38 @@ export default function App() {
     if (idx === -1) {
       return activeList;
     }
-    return [...activeList.slice(idx + 1), ...activeList.slice(0, idx)];
+    return [...activeList.slice(idx + 1)];
   }, [player.isRadioMode, player.radioQueue, player.activeTrack, player.queue]);
+
+  // Dynamic Auto-Queue: fetch 5-10 related tracks when queue is down to <= 1 upcoming song
+  const appendToQueueRef = useRef(player.appendToQueue);
+  appendToQueueRef.current = player.appendToQueue;
+  useEffect(() => {
+    const track = player.activeTrack;
+    if (!track || player.snapshot.state !== 'PLAYING' || upcomingQueue.length > 1) {
+      return;
+    }
+    if (autoQueueInFlightRef.current === track.id) {
+      return;
+    }
+    autoQueueInFlightRef.current = track.id;
+
+    void searchCatalog(`${track.artist} ${track.genre ?? ''}`.trim(), { limit: 10 })
+      .then((related) => {
+        const filtered = related.filter((t) => t.id !== track.id).slice(0, 8);
+        if (filtered.length > 0) {
+          appendToQueueRef.current(filtered);
+        }
+      })
+      .catch(() => {
+        // Ignore auto-queue network error silently
+      })
+      .finally(() => {
+        if (autoQueueInFlightRef.current === track.id) {
+          autoQueueInFlightRef.current = null;
+        }
+      });
+  }, [player.activeTrack, player.snapshot.state, upcomingQueue.length]);
 
   const activeDurationSec =
     player.snapshot.durationSec > 0
@@ -519,9 +721,12 @@ export default function App() {
       : player.activeTrack?.durationSec ?? 30;
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-slate-200 dark:bg-black p-2.5 text-slate-900 dark:text-white select-none transition-colors duration-300">
-      {/* Top 3-Column Desktop Area */}
-      <div className="w-full h-full flex gap-2.5 min-h-0">
+    <div className="relative w-screen h-screen overflow-hidden m-0 p-0 bg-slate-200 dark:bg-[#050507] text-slate-900 dark:text-white select-none transition-colors duration-300">
+      {/* Custom Frameless Glass Titlebar (always on top z-[9999]) */}
+      <Titlebar forceLightControls={isImmersionOpen} />
+
+      {/* Top 3-Column Desktop Area (pt-9 clears custom Titlebar) */}
+      <div className="w-full h-full pt-9 px-2 pb-2 flex gap-2 min-h-0">
         <Sidebar
           activeRoute={activeRoute}
           isSearchTyping={searchQuery.trim().length > 0}
@@ -531,7 +736,8 @@ export default function App() {
           accountName={authState.profile?.display_name || 'Pendengar NOCTY'}
           onNavigate={handleNavigate}
           onCreatePlaylist={handleCreatePlaylist}
-          onOpenAppearance={() => setIsAppearanceOpen(true)}
+          onOpenAppearance={() => setSettingsTab('appearance')}
+          onOpenSettings={() => setSettingsTab('dynamic-island')}
           onOpenTwinRoom={() => setTwinModalTab('twin')}
           onOpenAccount={() => setTwinModalTab('account')}
         />
@@ -559,11 +765,15 @@ export default function App() {
             isPlaying={player.snapshot.state === 'PLAYING'}
             lyricLines={player.lyricLines}
             activeLyricIndex={player.activeLyricIndex}
+            isLyricsLoading={isLyricsLoading}
+            isLyricsSynced={isLyricsSynced}
+            activeMood={activeMood}
             rightPanelOpen={rightPanelOpen}
             onGoBack={handleGoBack}
             onGoForward={handleGoForward}
             onSearchChange={setSearchQuery}
             onRetrySearch={() => setSearchTriggerCount((c) => c + 1)}
+            onSelectMood={handleSelectMood}
             onNavigate={handleNavigate}
             onToggleRightPanel={() => setRightPanelOpen((o) => !o)}
             onPlayTrack={handlePlayTrack}
@@ -576,18 +786,15 @@ export default function App() {
             onOpenPlaylistSync={() => setTwinModalTab('sync')}
           />
 
-          {/* 3-Layer Progressive Bottom-to-Top Blur behind Floating Player Pill */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute bottom-0 left-0 right-0 h-[180px] z-20 rounded-b-[24px] overflow-hidden"
-          >
-            <div className="bottom-blur-1 absolute bottom-0 left-0 right-0" />
-            <div className="bottom-blur-2 absolute bottom-0 left-0 right-0" />
-            <div className="bottom-blur-3 absolute bottom-0 left-0 right-0" />
+          {/* Smooth Progressive Fade & Masked Dual-Stage Blur behind Floating Player Pill */}
+          <div aria-hidden="true" className="bottom-progressive-fade">
+            <div className="bottom-blur-soft rounded-b-[24px]" />
+            <div className="bottom-blur-strong rounded-b-[24px]" />
+            <div className="bottom-scrim rounded-b-[24px]" />
           </div>
 
           {/* Floating Capsule Player strictly locked inside MainView column */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-3.5 z-30 flex justify-center px-3 overflow-hidden">
+          <div className="pointer-events-none absolute inset-x-0 bottom-3.5 z-30 flex justify-center px-3">
             <BottomPlayerBar
               activeTrack={player.activeTrack}
               playbackState={player.snapshot.state}
@@ -642,14 +849,17 @@ export default function App() {
               errorMessage={player.snapshot.errorMessage}
               lyricLines={player.lyricLines}
               activeLyricIndex={player.activeLyricIndex}
+              isLyricsLoading={isLyricsLoading}
+              isLyricsSynced={isLyricsSynced}
               upcomingQueue={upcomingQueue}
               isRadioMode={player.isRadioMode}
               onClose={() => setRightPanelOpen(false)}
               onToggleLike={handleToggleLike}
               onSeekToLyric={player.seekToLyricLine}
               onOpenFullLyrics={() => setIsImmersionOpen(true)}
-              onPlayTrack={(track) => handlePlayTrack(track, player.queue)}
-              onStartRadio={handleStartRadioFromActive}
+              onPlayTrack={(track) => handlePlayTrack(track)}
+              onRemoveFromQueue={player.removeFromQueue}
+              onStartRadio={() => void handleStartRadioFromActive()}
             />
           )}
         </AnimatePresence>
@@ -668,6 +878,8 @@ export default function App() {
             isLiked={player.activeTrack ? likedIds.has(player.activeTrack.id) : false}
             lyricLines={player.lyricLines}
             activeLyricIndex={player.activeLyricIndex}
+            isLyricsLoading={isLyricsLoading}
+            isLyricsSynced={isLyricsSynced}
             isRadioMode={player.isRadioMode}
             onClose={() => setIsImmersionOpen(false)}
             onTogglePlay={() => void player.togglePlay()}
@@ -682,18 +894,34 @@ export default function App() {
               }
             }}
             onSeekToLyric={player.seekToLyricLine}
-            onStartRadio={handleStartRadioFromActive}
+            onStartRadio={() => void handleStartRadioFromActive()}
           />
         )}
       </AnimatePresence>
 
-      {/* Appearance Settings Modal (Dark/Light, Kaca/Liquid, Sliders) */}
+      {/* Subtle Toast Notification */}
       <AnimatePresence>
-        {isAppearanceOpen && (
+        {toastMessage && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-[80] px-4 py-2 rounded-full bg-black/80 text-white text-[12px] font-medium border border-white/15 backdrop-blur-xl shadow-xl max-w-[90vw] truncate"
+          >
+            {toastMessage}
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Settings Modal (Dynamic Island & Appearance Glass Controls) */}
+      <AnimatePresence>
+        {settingsTab !== null && (
           <AppearanceSettingsModal
+            initialTab={settingsTab}
             config={glassConfig}
+            dynamicIslandConfig={dynamicIslandConfig}
             onChange={setGlassConfig}
-            onClose={() => setIsAppearanceOpen(false)}
+            onDynamicIslandChange={setDynamicIslandConfig}
+            onClose={() => setSettingsTab(null)}
           />
         )}
       </AnimatePresence>

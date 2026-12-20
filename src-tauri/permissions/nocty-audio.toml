@@ -1,4 +1,4 @@
 [[permission]]
 identifier = "allow-audio-commands"
-description = "Allows NOCTY frontend to invoke search_catalog and resolve_full_stream commands"
-commands.allow = ["search_catalog", "resolve_full_stream"]
+description = "Allows NOCTY frontend to invoke audio resolver and Dynamic Island notch commands"
+commands.allow = ["search_catalog", "resolve_full_stream", "search_official_mv", "set_top_notch_window", "set_notch_visible", "set_notch_click_through"]

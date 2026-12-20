@@ -20,7 +20,6 @@ import { formatTime, type RepeatMode } from '../../lib/playerLogic';
 import type { PlaybackState, Track } from '../../types/music';
 import { CoverArtwork } from '../common/CoverArtwork';
 import {
-  APPLE_SPRING,
   ARTWORK_GLOW_SPRING,
   ARTWORK_SPRING,
 } from '../common/MotionPrimitives';
@@ -93,14 +92,10 @@ export function BottomPlayerBar({
   return (
     <AnimatePresence mode="wait" initial={false}>
       {isMinimized ? (
-        <motion.footer
+        <footer
           key="pill-minimized"
           aria-label="Pemutar Musik Ringkas"
-          initial={{ opacity: 0, y: 12, scale: 0.94 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 8, scale: 0.95 }}
-          transition={APPLE_SPRING}
-          className="pointer-events-auto nocty-glass-pill h-[54px] w-auto max-w-[min(360px,calc(100%-24px))] rounded-full px-3 flex items-center gap-2.5 overflow-hidden"
+          className="pointer-events-auto nocty-glass-pill h-[54px] w-auto max-w-[min(360px,calc(100%-24px))] rounded-full pl-3 pr-3 flex items-center gap-2.5 overflow-hidden"
         >
           <button
             type="button"
@@ -209,15 +204,11 @@ export function BottomPlayerBar({
               <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>
-        </motion.footer>
+        </footer>
       ) : (
-        <motion.footer
+        <footer
           key="pill-expanded"
           aria-label="Pemutar Musik"
-          initial={{ opacity: 0, y: 12, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 8, scale: 0.96 }}
-          transition={APPLE_SPRING}
           className="@container pointer-events-auto nocty-glass-pill h-[72px] w-[calc(100%-24px)] max-w-[780px] rounded-full pl-3 pr-4 py-2.5 flex items-center gap-2 @[560px]:gap-2.5 overflow-hidden"
         >
           {/* Left: Cover (w-10 h-10 rounded-xl) + Title/Artist + Like */}
@@ -500,7 +491,7 @@ export function BottomPlayerBar({
               <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>
-        </motion.footer>
+        </footer>
       )}
     </AnimatePresence>
   );

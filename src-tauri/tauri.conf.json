@@ -10,6 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
         "label": "main",
@@ -21,11 +22,28 @@
         "resizable": true,
         "fullscreen": false,
         "transparent": true,
-        "decorations": true
+        "decorations": false
+      },
+      {
+        "label": "notch",
+        "title": "NOCTY Dynamic Island",
+        "url": "index.html?window=notch",
+        "width": 440,
+        "height": 136,
+        "resizable": false,
+        "fullscreen": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": false,
+        "visible": false,
+        "focus": false,
+        "center": false
       }
     ],
     "security": {
-      "csp": "default-src 'self' http://127.0.0.1:* http://localhost:*; img-src 'self' https: http: data: blob:; media-src 'self' http://127.0.0.1:* http://localhost:* asset: https://asset.localhost blob: data:; connect-src 'self' http://127.0.0.1:* https://music.youtube.com https://itunes.apple.com https:;"
+      "csp": "default-src 'self' http://127.0.0.1:* http://localhost:*; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; img-src 'self' https: http: data: blob:; media-src 'self' http://127.0.0.1:* http://localhost:* asset: https://asset.localhost blob: data:; connect-src 'self' http://127.0.0.1:* https://music.youtube.com https://itunes.apple.com https://lrclib.net https:;"
     }
   },
   "bundle": {

@@ -68,83 +68,98 @@
 .nocty-glass-pill {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.12) 0%,
-    rgba(20, 20, 24, 0.42) 38%,
-    rgba(12, 12, 16, 0.62) 100%
+    rgba(255, 255, 255, 0.065) 0%,
+    rgba(20, 20, 26, 0.72) 14%,
+    rgba(16, 16, 20, 0.75) 86%,
+    rgba(255, 255, 255, 0.03) 100%
   );
-  backdrop-filter: blur(36px) saturate(210%) brightness(1.06);
-  -webkit-backdrop-filter: blur(36px) saturate(210%) brightness(1.06);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.34),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.08),
-    0 16px 40px rgba(0, 0, 0, 0.55);
-  transform: translateZ(0);
-}
-
-/* 3-Layer Progressive Bottom-to-Top Blur ala Nocty Mobile */
-.bottom-blur-1 {
-  height: 180px;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  mask-image: linear-gradient(to top, black 0%, black 35%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to top, black 0%, black 35%, transparent 100%);
-  transform: translateZ(0);
-}
-
-.bottom-blur-2 {
-  height: 130px;
-  backdrop-filter: blur(12px) saturate(140%);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
-  mask-image: linear-gradient(to top, black 0%, black 45%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to top, black 0%, black 45%, transparent 100%);
-  transform: translateZ(0);
-}
-
-.bottom-blur-3 {
-  height: 92px;
   backdrop-filter: blur(28px) saturate(180%);
   -webkit-backdrop-filter: blur(28px) saturate(180%);
-  mask-image: linear-gradient(to top, black 0%, black 55%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to top, black 0%, black 55%, transparent 100%);
-  background: linear-gradient(
-    to top,
-    rgba(8, 8, 10, 0.72) 0%,
-    rgba(8, 8, 10, 0.25) 60%,
-    transparent 100%
-  );
-  transform: translateZ(0);
+  border: 1px solid rgba(255, 255, 255, 0.17);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.44),
+    inset 0 2px 5px -2px rgba(255, 255, 255, 0.18),
+    inset 0 8px 18px -14px rgba(255, 255, 255, 0.12),
+    inset 1px 0 0 rgba(255, 255, 255, 0.18),
+    inset -1px 0 0 rgba(255, 255, 255, 0.12),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -8px 18px -14px rgba(0, 0, 0, 0.65),
+    0 0 0 0.5px rgba(0, 0, 0, 0.52),
+    0 6px 14px -4px rgba(0, 0, 0, 0.46),
+    0 22px 48px -10px rgba(0, 0, 0, 0.64);
 }
 
-html:not(.dark) .bottom-blur-3 {
+/* Smooth progressive bottom fade & masked dual-stage blur behind Floating Player Pill */
+.bottom-progressive-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 170px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+/* Layer 1: Smooth color scrim without a hard top edge */
+.bottom-scrim {
+  position: absolute;
+  inset: 0;
   background: linear-gradient(
-    to top,
-    rgba(241, 245, 249, 0.72) 0%,
-    rgba(241, 245, 249, 0.25) 60%,
-    transparent 100%
+    to bottom,
+    rgba(8, 8, 10, 0) 0%,
+    rgba(8, 8, 10, 0.25) 35%,
+    rgba(8, 8, 10, 0.65) 70%,
+    rgba(8, 8, 10, 0.92) 100%
   );
 }
 
-/* Lighter progressive bottom blur for Main View album/playlist cards */
+html:not(.dark) .bottom-scrim {
+  background: linear-gradient(
+    to bottom,
+    rgba(241, 245, 249, 0) 0%,
+    rgba(241, 245, 249, 0.28) 35%,
+    rgba(241, 245, 249, 0.68) 70%,
+    rgba(241, 245, 249, 0.92) 100%
+  );
+}
+
+/* Layer 2: Soft-to-strong progressive blur with transparent-to-solid mask */
+.bottom-blur-soft {
+  position: absolute;
+  inset: 0;
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  mask-image: linear-gradient(to bottom, transparent 0%, black 55%, black 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 55%, black 100%);
+}
+
+.bottom-blur-strong {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 110px;
+  backdrop-filter: blur(26px) saturate(160%);
+  -webkit-backdrop-filter: blur(26px) saturate(160%);
+  mask-image: linear-gradient(to bottom, transparent 0%, black 60%, black 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 60%, black 100%);
+}
+
+/* Subtle bottom fade overlay for Main View album/playlist cards (WebView2-safe) */
 .card-bottom-blur {
-  backdrop-filter: blur(10px) saturate(145%);
-  -webkit-backdrop-filter: blur(10px) saturate(145%);
-  mask-image: linear-gradient(to top, black 0%, black 38%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to top, black 0%, black 38%, transparent 100%);
   background: linear-gradient(
     to top,
-    rgba(8, 8, 12, 0.62) 0%,
-    rgba(8, 8, 12, 0.2) 56%,
+    rgba(8, 8, 12, 0.78) 0%,
+    rgba(8, 8, 12, 0.34) 48%,
     transparent 100%
   );
-  transform: translateZ(0);
 }
 
 html:not(.dark) .card-bottom-blur {
   background: linear-gradient(
     to top,
-    rgba(248, 250, 252, 0.62) 0%,
-    rgba(248, 250, 252, 0.18) 56%,
+    rgba(248, 250, 252, 0.65) 0%,
+    rgba(248, 250, 252, 0.2) 55%,
     transparent 100%
   );
 }
@@ -168,17 +183,24 @@ html:not(.dark) .nocty-glass-main {
 html:not(.dark) .nocty-glass-pill {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.78) 0%,
-    rgba(248, 250, 252, 0.56) 45%,
-    rgba(241, 245, 249, 0.68) 100%
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(255, 255, 255, 0.7) 30%,
+    rgba(248, 250, 252, 0.68) 80%,
+    rgba(255, 255, 255, 0.82) 100%
   );
-  backdrop-filter: blur(36px) saturate(210%) brightness(1.04);
-  -webkit-backdrop-filter: blur(36px) saturate(210%) brightness(1.04);
-  border: 1px solid rgba(15, 23, 42, 0.14);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.95),
-    inset 0 -1px 1px rgba(15, 23, 42, 0.06),
-    0 16px 40px rgba(15, 23, 42, 0.14);
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
+    inset 0 10px 22px -12px rgba(255, 255, 255, 0.78),
+    inset 1px 0 0 rgba(255, 255, 255, 0.68),
+    inset -1px 0 0 rgba(255, 255, 255, 0.56),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.68),
+    inset 0 -10px 20px -14px rgba(15, 23, 42, 0.14),
+    0 0 0 0.5px rgba(15, 23, 42, 0.12),
+    0 6px 14px -4px rgba(15, 23, 42, 0.1),
+    0 22px 48px -12px rgba(15, 23, 42, 0.2);
 }
 
 /* Liquid material specular edge highlight */
@@ -191,18 +213,55 @@ html[data-material="liquid"] .nocty-glass-panel {
 }
 
 html[data-material="liquid"] .nocty-glass-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.095) 0%,
+    rgba(19, 19, 25, 0.7) 14%,
+    rgba(14, 14, 18, 0.74) 86%,
+    rgba(255, 255, 255, 0.045) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.22);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.36),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.08),
-    0 16px 40px rgba(0, 0, 0, 0.55);
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.58),
+    inset 0 2.5px 6px -2px rgba(255, 255, 255, 0.22),
+    inset 0 10px 20px -15px rgba(255, 255, 255, 0.16),
+    inset 1px 0 0 rgba(255, 255, 255, 0.24),
+    inset -1px 0 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -10px 20px -15px color-mix(in srgb, var(--glass-accent) 16%, rgba(0, 0, 0, 0.6)),
+    0 0 0 0.5px rgba(0, 0, 0, 0.55),
+    0 8px 18px -4px rgba(0, 0, 0, 0.48),
+    0 24px 54px -10px rgba(0, 0, 0, 0.68),
+    0 0 42px -18px color-mix(in srgb, var(--glass-accent) 28%, transparent);
 }
 
-html:not(.dark)[data-material="liquid"] .nocty-glass-panel,
-html:not(.dark)[data-material="liquid"] .nocty-glass-pill {
+html:not(.dark)[data-material="liquid"] .nocty-glass-panel {
   box-shadow:
     inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
     inset 0 -1px 0 rgba(15, 23, 42, 0.08),
     0 18px 42px rgba(15, 23, 42, 0.15);
+}
+
+html:not(.dark)[data-material="liquid"] .nocty-glass-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.9) 0%,
+    rgba(255, 255, 255, 0.68) 28%,
+    rgba(244, 247, 251, 0.66) 78%,
+    rgba(255, 255, 255, 0.86) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    inset 0 3px 8px -2px rgba(255, 255, 255, 0.88),
+    inset 0 14px 26px -14px rgba(255, 255, 255, 0.82),
+    inset 1px 0 0 rgba(255, 255, 255, 0.84),
+    inset -1px 0 0 rgba(255, 255, 255, 0.7),
+    inset 0 -1.5px 1px rgba(255, 255, 255, 0.78),
+    inset 0 -12px 22px -14px color-mix(in srgb, var(--glass-accent) 14%, rgba(15, 23, 42, 0.14)),
+    0 0 0 0.5px rgba(15, 23, 42, 0.13),
+    0 8px 18px -4px rgba(15, 23, 42, 0.12),
+    0 24px 52px -12px rgba(15, 23, 42, 0.22);
 }
 
 /* Subtle macOS-style scrollbars */

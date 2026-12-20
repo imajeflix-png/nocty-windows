@@ -38,8 +38,10 @@ jobs:
           if (Test-Path package-lock.json) { Remove-Item package-lock.json -Force }
           npm install --include=optional --legacy-peer-deps
 
-      - name: Generate Tauri icons from PNG
-        run: npx tauri icon src-tauri/app-icon.png
+      - name: Generate rounded squircle Tauri icons from PNG
+        run: |
+          node scripts/round-icon.mjs
+          npx tauri icon src-tauri/app-icon.png
 
       - name: Build Tauri v2 NSIS installer (.exe)
         run: npm run tauri build -- --bundles nsis --target x86_64-pc-windows-msvc

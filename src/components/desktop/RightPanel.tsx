@@ -9,6 +9,8 @@ interface RightPanelProps {
   errorMessage: string | null;
   lyricLines: LyricLine[];
   activeLyricIndex: number;
+  isLyricsLoading?: boolean;
+  isLyricsSynced?: boolean;
   upcomingQueue: Track[];
   isRadioMode: boolean;
   onClose: () => void;
@@ -16,6 +18,7 @@ interface RightPanelProps {
   onSeekToLyric: (line: LyricLine) => void;
   onOpenFullLyrics: () => void;
   onPlayTrack: (track: Track) => void;
+  onRemoveFromQueue?: (trackId: string) => void;
   onStartRadio: () => void;
 }
 
@@ -25,6 +28,8 @@ export function RightPanel({
   errorMessage,
   lyricLines,
   activeLyricIndex,
+  isLyricsLoading = false,
+  isLyricsSynced = true,
   upcomingQueue,
   isRadioMode,
   onClose,
@@ -32,6 +37,7 @@ export function RightPanel({
   onSeekToLyric,
   onOpenFullLyrics,
   onPlayTrack,
+  onRemoveFromQueue,
   onStartRadio,
 }: RightPanelProps) {
   const snippetStart = Math.max(0, activeLyricIndex <= 0 ? 0 : activeLyricIndex - 1);
@@ -156,20 +162,24 @@ export function RightPanel({
                 </button>
               </div>
 
-              {snippetLines.length > 0 ? (
+              {isLyricsLoading ? (
+                <p className="text-[12px] text-slate-900/45 dark:text-white/45">
+                  Memuat lirik tersinkronisasi...
+                </p>
+              ) : snippetLines.length > 0 ? (
                 <div className="space-y-1.5">
                   {snippetLines.map((line, i) => {
                     const globalIdx = snippetStart + i;
-                    const isActive = globalIdx === activeLyricIndex;
+                    const isActive = isLyricsSynced && globalIdx === activeLyricIndex;
                     return (
                       <button
                         key={`${line.timeMs}-${i}`}
                         type="button"
-                        onClick={() => onSeekToLyric(line)}
+                        onClick={() => (isLyricsSynced ? onSeekToLyric(line) : onOpenFullLyrics())}
                         className={`block w-full text-left text-[13px] leading-snug transition-colors cursor-pointer ${
                           isActive
                             ? 'text-slate-900 dark:text-white font-semibold'
-                            : 'text-slate-900/40 hover:text-slate-900/75 dark:text-white/40 dark:hover:text-white/75'
+                            : 'text-slate-900/45 hover:text-slate-900/80 dark:text-white/45 dark:hover:text-white/80'
                         }`}
                       >
                         {line.text}
@@ -179,7 +189,7 @@ export function RightPanel({
                 </div>
               ) : (
                 <p className="text-[12px] text-slate-900/40 dark:text-white/40">
-                  Putar lagu untuk menyinkronkan lirik.
+                  Lirik belum tersedia untuk lagu ini.
                 </p>
               )}
             </section>
@@ -197,12 +207,19 @@ export function RightPanel({
 
               {upcomingQueue.length > 0 ? (
                 <div className="space-y-1">
-                  {upcomingQueue.slice(0, 6).map((track) => (
-                    <button
+                  {upcomingQueue.slice(0, 10).map((track) => (
+                    <div
                       key={track.id}
-                      type="button"
                       onClick={() => onPlayTrack(track)}
-                      className="w-full p-1.5 rounded-xl flex items-center gap-2.5 text-left hover:bg-slate-900/6 dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onPlayTrack(track);
+                        }
+                      }}
+                      className="group w-full p-1.5 rounded-xl flex items-center gap-2.5 text-left hover:bg-slate-900/6 dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
                     >
                       <CoverArtwork
                         src={track.coverUrl}
@@ -216,7 +233,21 @@ export function RightPanel({
                           {track.artist}
                         </div>
                       </div>
-                    </button>
+                      {onRemoveFromQueue && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onRemoveFromQueue(track.id);
+                          }}
+                          aria-label={`Hapus ${track.title} dari antrean`}
+                          title="Hapus dari antrean"
+                          className="w-6 h-6 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 text-slate-900/45 hover:text-slate-900 hover:bg-slate-900/10 dark:text-white/45 dark:hover:text-white dark:hover:bg-white/[0.12] transition-opacity shrink-0 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </div>
               ) : (

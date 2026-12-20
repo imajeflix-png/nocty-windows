@@ -81,7 +81,12 @@ export interface AudioEngineSnapshot {
   streamSource?: 'offline' | 'resolver';
 }
 
-export type PlayerCommandType = 'TOGGLE_PLAY' | 'NEXT' | 'PREV' | 'SEEK';
+export type PlayerCommandType =
+  | 'TOGGLE_PLAY'
+  | 'NEXT'
+  | 'PREV'
+  | 'SEEK'
+  | 'REQUEST_STATE';
 
 export interface PlayerCommandPayload {
   type: PlayerCommandType;

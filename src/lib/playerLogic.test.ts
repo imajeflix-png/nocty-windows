@@ -15,6 +15,7 @@ import {
   glassConfigToCssVars,
   resolveScaleFactor,
 } from './glassConfig';
+import { shouldShowDynamicIsland } from './dynamicIslandConfig';
 
 test('formatTime formats seconds into m:ss cleanly', () => {
   assert.equal(formatTime(0), '0:00');
@@ -98,4 +99,63 @@ test('glassConfigToCssVars maps Dark/Light theme and Kaca/Liquid material accura
   assert.equal(lightLiquid['--glass-specular-opacity'], '0.36');
   assert.equal(resolveScaleFactor('90%'), 0.9);
   assert.equal(resolveScaleFactor('100%'), 1);
+});
+
+test('shouldShowDynamicIsland evaluates enabled toggle and all three display modes', () => {
+  // Disabled always hides
+  assert.equal(
+    shouldShowDynamicIsland(
+      { enabled: false, displayMode: 'always' },
+      { isPlaying: true, isWindowMinimized: true }
+    ),
+    false
+  );
+
+  // Always mode shows regardless of playback/minimize state
+  assert.equal(
+    shouldShowDynamicIsland(
+      { enabled: true, displayMode: 'always' },
+      { isPlaying: false, isWindowMinimized: false }
+    ),
+    true
+  );
+
+  // Playing mode shows when playing or minimized, hides when paused & visible
+  assert.equal(
+    shouldShowDynamicIsland(
+      { enabled: true, displayMode: 'playing' },
+      { isPlaying: false, isWindowMinimized: false }
+    ),
+    false
+  );
+  assert.equal(
+    shouldShowDynamicIsland(
+      { enabled: true, displayMode: 'playing' },
+      { isPlaying: true, isWindowMinimized: false }
+    ),
+    true
+  );
+  assert.equal(
+    shouldShowDynamicIsland(
+      { enabled: true, displayMode: 'playing' },
+      { isPlaying: false, isWindowMinimized: true }
+    ),
+    true
+  );
+
+  // Minimized mode shows only when minimized
+  assert.equal(
+    shouldShowDynamicIsland(
+      { enabled: true, displayMode: 'minimized' },
+      { isPlaying: true, isWindowMinimized: false }
+    ),
+    false
+  );
+  assert.equal(
+    shouldShowDynamicIsland(
+      { enabled: true, displayMode: 'minimized' },
+      { isPlaying: false, isWindowMinimized: true }
+    ),
+    true
+  );
 });

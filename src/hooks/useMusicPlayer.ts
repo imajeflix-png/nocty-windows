@@ -20,10 +20,16 @@ export interface UseMusicPlayerOptions {
   initialQueue?: Track[];
   initialTrack?: Track | null;
   catalog?: Track[];
+  onTrackFailed?: (failedTrack: Track, errorMessage: string) => void;
 }
 
 export function useMusicPlayer(options: UseMusicPlayerOptions = {}) {
-  const { initialQueue = [], initialTrack = null, catalog = initialQueue } = options;
+  const {
+    initialQueue = [],
+    initialTrack = null,
+    catalog = initialQueue,
+    onTrackFailed,
+  } = options;
 
   const [snapshot, setSnapshot] = useState<AudioEngineSnapshot>(() =>
     audioEngine.getSnapshot()
@@ -66,9 +72,61 @@ export function useMusicPlayer(options: UseMusicPlayerOptions = {}) {
     };
   }, []);
 
+  const setQueueSynced = useCallback((nextQueue: Track[]) => {
+    queueRef.current = nextQueue;
+    setQueue(nextQueue);
+  }, []);
+
+  const appendToQueue = useCallback((tracksToAdd: Track[]) => {
+    if (tracksToAdd.length === 0) return;
+    const prev = queueRef.current;
+    const seen = new Set(prev.map((t) => t.id));
+    const uniqueNew = tracksToAdd.filter((t) => {
+      if (seen.has(t.id)) return false;
+      seen.add(t.id);
+      return true;
+    });
+    if (uniqueNew.length === 0) return;
+    const updated = [...prev, ...uniqueNew];
+    queueRef.current = updated;
+    setQueue(updated);
+  }, []);
+
+  const removeFromQueue = useCallback((trackId: string) => {
+    if (isRadioMode) {
+      setRadioQueue((prev) => prev.filter((t) => t.id !== trackId));
+    }
+    const updated = queueRef.current.filter((t) => t.id !== trackId);
+    queueRef.current = updated;
+    setQueue(updated);
+  }, [isRadioMode]);
+
+  const onTrackFailedRef = useRef(onTrackFailed);
+  onTrackFailedRef.current = onTrackFailed;
+  const lastReportedFailureKeyRef = useRef<string>('');
+
+  useEffect(() => {
+    if (snapshot.state === 'PLAYING') {
+      lastReportedFailureKeyRef.current = '';
+      return;
+    }
+    if (snapshot.state === 'ERROR' && snapshot.currentTrack && snapshot.errorMessage) {
+      const failureKey = `${snapshot.currentTrack.id}::${snapshot.errorMessage}`;
+      if (lastReportedFailureKeyRef.current !== failureKey) {
+        lastReportedFailureKeyRef.current = failureKey;
+        onTrackFailedRef.current?.(snapshot.currentTrack, snapshot.errorMessage);
+      }
+    }
+  }, [snapshot.state, snapshot.currentTrack, snapshot.errorMessage]);
+
   const playTrack = useCallback(async (track: Track, nextQueue?: Track[]) => {
     if (nextQueue && nextQueue.length > 0) {
+      queueRef.current = nextQueue;
       setQueue(nextQueue);
+    } else if (!queueRef.current.some((t) => t.id === track.id)) {
+      const updated = [track, ...queueRef.current];
+      queueRef.current = updated;
+      setQueue(updated);
     }
     setIsRadioMode(false);
     await audioEngine.playTrack(track);
@@ -130,7 +188,7 @@ export function useMusicPlayer(options: UseMusicPlayerOptions = {}) {
       nextTrack = others[Math.floor(Math.random() * others.length)];
     } else if (idx >= 0 && idx + 1 < activeList.length) {
       nextTrack = activeList[idx + 1];
-    } else if (repeatMode === 'all' || activeList.length > 0) {
+    } else if (repeatMode === 'all') {
       nextTrack = activeList[0];
     }
 
@@ -180,6 +238,8 @@ export function useMusicPlayer(options: UseMusicPlayerOptions = {}) {
     }
   }, [isRadioMode, radioQueue, snapshot.currentTimeSec]);
 
+  const broadcastPlayerStateRef = useRef<() => void>(() => {});
+
   // Two-way Dynamic Island IPC Command Listener
   useEffect(() => {
     return onPlayerCommand((command) => {
@@ -197,6 +257,9 @@ export function useMusicPlayer(options: UseMusicPlayerOptions = {}) {
           if (typeof command.seekTimeSec === 'number') {
             seek(command.seekTimeSec);
           }
+          break;
+        case 'REQUEST_STATE':
+          broadcastPlayerStateRef.current();
           break;
       }
     });
@@ -232,8 +295,7 @@ export function useMusicPlayer(options: UseMusicPlayerOptions = {}) {
     audioEngine.seek(lyricsEngine.seekTimeForLine(line));
   }, []);
 
-  // Sync player state to Tauri Dynamic Island overlay
-  useEffect(() => {
+  const broadcastPlayerState = useCallback(() => {
     void emitPlayerState({
       state: snapshot.state,
       isPlaying: snapshot.state === 'PLAYING',
@@ -246,6 +308,13 @@ export function useMusicPlayer(options: UseMusicPlayerOptions = {}) {
       activeLyricText: activeLyricLine?.text ?? '',
     });
   }, [snapshot, activeTrack, activeLyricLine]);
+
+  broadcastPlayerStateRef.current = broadcastPlayerState;
+
+  // Sync player state to Tauri Dynamic Island overlay
+  useEffect(() => {
+    broadcastPlayerState();
+  }, [broadcastPlayerState]);
 
   // Offline Manager actions
   const downloadOfflineTrack = useCallback(async (track: Track, audioUrl: string) => {
@@ -327,7 +396,9 @@ export function useMusicPlayer(options: UseMusicPlayerOptions = {}) {
     snapshot,
     activeTrack,
     queue,
-    setQueue,
+    setQueue: setQueueSynced,
+    appendToQueue,
+    removeFromQueue,
     shuffle,
     setShuffle,
     repeatOne,
@@ -363,5 +434,6 @@ export function useMusicPlayer(options: UseMusicPlayerOptions = {}) {
     recordRadioReplay,
     syncPlaylist,
     manualRematchTrack,
+    broadcastPlayerState,
   };
 }

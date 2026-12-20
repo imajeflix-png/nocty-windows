@@ -37,6 +37,7 @@ export function NotchApp() {
     const unlisten = onPlayerState((nextState) => {
       setPlayerState(nextState);
     });
+    void emitPlayerCommand({ type: 'REQUEST_STATE' });
     return () => {
       unlisten();
     };
