@@ -89,62 +89,6 @@
     0 22px 48px -10px rgba(0, 0, 0, 0.64);
 }
 
-/* Smooth progressive bottom fade & masked dual-stage blur behind Floating Player Pill */
-.bottom-progressive-fade {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 170px;
-  pointer-events: none;
-  z-index: 20;
-}
-
-/* Layer 1: Smooth color scrim without a hard top edge */
-.bottom-scrim {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to bottom,
-    rgba(8, 8, 10, 0) 0%,
-    rgba(8, 8, 10, 0.25) 35%,
-    rgba(8, 8, 10, 0.65) 70%,
-    rgba(8, 8, 10, 0.92) 100%
-  );
-}
-
-html:not(.dark) .bottom-scrim {
-  background: linear-gradient(
-    to bottom,
-    rgba(241, 245, 249, 0) 0%,
-    rgba(241, 245, 249, 0.28) 35%,
-    rgba(241, 245, 249, 0.68) 70%,
-    rgba(241, 245, 249, 0.92) 100%
-  );
-}
-
-/* Layer 2: Soft-to-strong progressive blur with transparent-to-solid mask */
-.bottom-blur-soft {
-  position: absolute;
-  inset: 0;
-  backdrop-filter: blur(10px) saturate(140%);
-  -webkit-backdrop-filter: blur(10px) saturate(140%);
-  mask-image: linear-gradient(to bottom, transparent 0%, black 55%, black 100%);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 55%, black 100%);
-}
-
-.bottom-blur-strong {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 110px;
-  backdrop-filter: blur(26px) saturate(160%);
-  -webkit-backdrop-filter: blur(26px) saturate(160%);
-  mask-image: linear-gradient(to bottom, transparent 0%, black 60%, black 100%);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 60%, black 100%);
-}
-
 /* Subtle bottom fade overlay for Main View album/playlist cards (WebView2-safe) */
 .card-bottom-blur {
   background: linear-gradient(
@@ -313,17 +257,25 @@ input[type="range"].nocty-flat-range::-webkit-slider-runnable-track {
 input[type="range"].nocty-flat-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  height: 11px;
-  width: 11px;
+  height: 14px;
+  width: 14px;
   border-radius: 9999px;
-  background: #ffffff;
-  margin-top: -4px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  margin-top: -5.5px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 2px 8px rgba(0, 0, 0, 0.38);
   transition: transform 120ms ease, opacity 120ms ease;
 }
 
 html:not(.dark) input[type="range"].nocty-flat-range::-webkit-slider-thumb {
-  background: #0f172a;
+  background: rgba(15, 23, 42, 0.18);
+  border-color: rgba(15, 23, 42, 0.38);
+}
+
+input[type="range"].nocty-flat-range:active::-webkit-slider-thumb {
+  transform: scale(1.18);
 }
 
 input[type="range"].nocty-flat-range::-moz-range-track {
@@ -333,14 +285,16 @@ input[type="range"].nocty-flat-range::-moz-range-track {
 }
 
 input[type="range"].nocty-flat-range::-moz-range-thumb {
-  height: 11px;
-  width: 11px;
-  border: none;
+  height: 14px;
+  width: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.42);
   border-radius: 9999px;
-  background: #ffffff;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 2px 8px rgba(0, 0, 0, 0.38);
 }
 
 html:not(.dark) input[type="range"].nocty-flat-range::-moz-range-thumb {
-  background: #0f172a;
+  background: rgba(15, 23, 42, 0.18);
+  border-color: rgba(15, 23, 42, 0.38);
 }

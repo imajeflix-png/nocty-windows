@@ -19,6 +19,7 @@ import { APPLE_SPRING } from '../common/MotionPrimitives';
 interface SidebarProps {
   activeRoute: DesktopRoute;
   isSearchTyping: boolean;
+  isCompactWindow?: boolean;
   likedCount: number;
   playlists: DesktopPlaylist[];
   hasActiveTwinRoom: boolean;
@@ -34,6 +35,7 @@ interface SidebarProps {
 export function Sidebar({
   activeRoute,
   isSearchTyping,
+  isCompactWindow = false,
   likedCount,
   playlists,
   hasActiveTwinRoom,
@@ -56,7 +58,7 @@ export function Sidebar({
   return (
     <aside
       aria-label="Navigasi Sidebar"
-      className="nocty-glass-panel w-[240px] shrink-0 rounded-[24px] flex flex-col overflow-hidden text-slate-900 dark:text-white"
+      className={`${isCompactWindow ? 'bg-black/28 backdrop-blur-xl border border-white/15 rounded-3xl' : 'nocty-glass-panel !bg-black/28 rounded-[24px]'} w-[240px] shrink-0 flex flex-col overflow-hidden text-slate-900 dark:text-white`}
     >
       {/* Minimalist NOCTY Logo */}
       <div className="px-5 pt-5 pb-3.5 flex items-center justify-between gap-2">

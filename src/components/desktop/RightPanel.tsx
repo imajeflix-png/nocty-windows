@@ -6,6 +6,7 @@ import { CoverArtwork } from '../common/CoverArtwork';
 interface RightPanelProps {
   activeTrack: Track | null;
   isLiked: boolean;
+  isCompactWindow?: boolean;
   errorMessage: string | null;
   lyricLines: LyricLine[];
   activeLyricIndex: number;
@@ -25,6 +26,7 @@ interface RightPanelProps {
 export function RightPanel({
   activeTrack,
   isLiked,
+  isCompactWindow = false,
   errorMessage,
   lyricLines,
   activeLyricIndex,
@@ -50,7 +52,7 @@ export function RightPanel({
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: 16 }}
       transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-      className="nocty-glass-panel w-[300px] shrink-0 rounded-[24px] flex flex-col overflow-hidden text-slate-900 dark:text-white"
+      className={`${isCompactWindow ? 'border-0 bg-transparent rounded-[28px]' : 'nocty-glass-panel !bg-[#09090d]/45 rounded-[24px]'} w-[300px] shrink-0 flex flex-col overflow-hidden text-slate-900 dark:text-white`}
     >
       {/* Header */}
       <div className="h-14 px-4 flex items-center justify-between shrink-0">

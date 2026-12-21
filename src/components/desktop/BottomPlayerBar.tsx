@@ -1,4 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { LiquiGlass } from '@liqui-design/glass';
 import {
   Heart,
   ListMusic,
@@ -92,10 +93,16 @@ export function BottomPlayerBar({
   return (
     <AnimatePresence mode="wait" initial={false}>
       {isMinimized ? (
-        <footer
+        <LiquiGlass
           key="pill-minimized"
           aria-label="Pemutar Musik Ringkas"
-          className="pointer-events-auto nocty-glass-pill h-[54px] w-auto max-w-[min(360px,calc(100%-24px))] rounded-full pl-3 pr-3 flex items-center gap-2.5 overflow-hidden"
+          material="frost"
+          corner="round"
+          radius={9999}
+          dispersion={0}
+          frost={0.12}
+          className="pointer-events-auto h-[54px] w-auto max-w-[min(360px,calc(100%-24px))] overflow-hidden border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.32),0_16px_40px_rgba(0,0,0,0.5)]"
+          contentClassName="h-full w-full rounded-full px-5 py-2.5 flex items-center gap-2.5"
         >
           <button
             type="button"
@@ -204,12 +211,18 @@ export function BottomPlayerBar({
               <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>
-        </footer>
+        </LiquiGlass>
       ) : (
-        <footer
+        <LiquiGlass
           key="pill-expanded"
           aria-label="Pemutar Musik"
-          className="@container pointer-events-auto nocty-glass-pill h-[72px] w-[calc(100%-24px)] max-w-[780px] rounded-full pl-3 pr-4 py-2.5 flex items-center gap-2 @[560px]:gap-2.5 overflow-hidden"
+          material="frost"
+          corner="round"
+          radius={9999}
+          frost={0.08}
+          dispersion={0.05}
+          className="@container pointer-events-auto h-[72px] w-[calc(100%-24px)] min-w-[520px] max-w-[780px] overflow-hidden rounded-full border border-white/30 shadow-[inset_0_1px_1px_rgba(255,255,255,0.55),inset_0_-1px_2px_rgba(255,255,255,0.18),0_20px_50px_rgba(0,0,0,0.4)]"
+          contentClassName="h-full w-full rounded-full px-5 py-2.5 flex items-center gap-2 @[560px]:gap-2.5"
         >
           {/* Left: Cover (w-10 h-10 rounded-xl) + Title/Artist + Like */}
           <div className="flex items-center gap-1.5 @[560px]:gap-2 min-w-0 flex-1 max-w-[34%]">
@@ -285,10 +298,10 @@ export function BottomPlayerBar({
                     </motion.div>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-[13px] font-medium text-slate-900 dark:text-white truncate group-hover/immersion:opacity-85">
+                    <div className="text-[13px] font-medium text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.45)] truncate group-hover/immersion:opacity-85">
                       {activeTrack.title}
                     </div>
-                    <div className="text-[11px] text-slate-900/55 dark:text-white/55 truncate">
+                    <div className="text-[11px] text-white/75 drop-shadow-[0_1px_4px_rgba(0,0,0,0.45)] truncate">
                       {activeTrack.artist}
                     </div>
                   </div>
@@ -491,7 +504,7 @@ export function BottomPlayerBar({
               <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>
-        </footer>
+        </LiquiGlass>
       )}
     </AnimatePresence>
   );

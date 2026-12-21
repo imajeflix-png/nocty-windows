@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { BottomPlayerBar } from './components/desktop/BottomPlayerBar';
 import { DesktopImmersionStage } from './components/desktop/DesktopImmersionStage';
 import { MainView } from './components/desktop/MainView';
@@ -13,7 +14,13 @@ import {
 import { TwinRoomAndSyncModal } from './components/modals/TwinRoomAndSyncModal';
 import { useMusicPlayer } from './hooks/useMusicPlayer';
 import { extractCoverAccentColor } from './lib/accentColor';
-import { isDesktopRuntime, onMainMinimized, setNotchVisible } from './lib/desktopBridge';
+import {
+  emitPlayerState,
+  isDesktopRuntime,
+  onMainMinimized,
+  onPlayerCommand,
+  setNotchVisible,
+} from './lib/desktopBridge';
 import {
   loadStoredDynamicIslandConfig,
   saveStoredDynamicIslandConfig,
@@ -76,6 +83,49 @@ export default function App() {
     loadStoredDynamicIslandConfig()
   );
   const [isWindowMinimized, setIsWindowMinimized] = useState(false);
+  const [isMaximized, setIsMaximized] = useState(true);
+
+  useEffect(() => {
+    let disposed = false;
+    let unlistenResized: (() => void) | undefined;
+
+    const useBrowserFallback = () => {
+      setIsMaximized(true);
+    };
+
+    const updateTauriMaximized = async () => {
+      try {
+        const next = await getCurrentWindow().isMaximized();
+        if (!disposed) setIsMaximized(next);
+      } catch {
+        if (!disposed) useBrowserFallback();
+      }
+    };
+
+    if (isDesktopRuntime()) {
+      void updateTauriMaximized();
+      void getCurrentWindow()
+        .onResized(() => {
+          void updateTauriMaximized();
+        })
+        .then((unlisten) => {
+          if (disposed) unlisten();
+          else unlistenResized = unlisten;
+        })
+        .catch(() => {
+          if (!disposed) useBrowserFallback();
+        });
+    } else {
+      useBrowserFallback();
+      window.addEventListener('resize', useBrowserFallback);
+    }
+
+    return () => {
+      disposed = true;
+      unlistenResized?.();
+      window.removeEventListener('resize', useBrowserFallback);
+    };
+  }, []);
 
   // Overlay & Shell UI states
   const [isPlayerMinimized, setIsPlayerMinimized] = useState(false);
@@ -552,6 +602,35 @@ export default function App() {
     [likedTracks, allCatalog, player, authState.mode, authState.userId]
   );
 
+  useEffect(() => {
+    return onPlayerCommand((command) => {
+      if (command.type === 'TOGGLE_LIKE' && player.activeTrack) {
+        handleToggleLike(player.activeTrack.id);
+      }
+    });
+  }, [handleToggleLike, player.activeTrack]);
+
+  useEffect(() => {
+    const track = player.activeTrack;
+    void emitPlayerState({
+      state: player.snapshot.state,
+      isPlaying: player.snapshot.state === 'PLAYING',
+      trackId: track?.id ?? null,
+      title: track?.title ?? '',
+      artist: track?.artist ?? '',
+      coverUrl: track?.coverUrl ?? '',
+      currentTimeSec: player.snapshot.currentTimeSec,
+      durationSec: player.snapshot.durationSec || track?.durationSec || 0,
+      activeLyricText: player.activeLyricLine?.text ?? '',
+      isLiked: track ? likedTracks.some((liked) => liked.id === track.id) : false,
+    });
+  }, [
+    player.snapshot,
+    player.activeTrack,
+    player.activeLyricLine,
+    likedTracks,
+  ]);
+
   const handleToggleOffline = useCallback(
     async (track: Track) => {
       if (offlineIds.has(track.id)) {
@@ -721,15 +800,47 @@ export default function App() {
       : player.activeTrack?.durationSec ?? 30;
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden m-0 p-0 bg-slate-200 dark:bg-[#050507] text-slate-900 dark:text-white select-none transition-colors duration-300">
+    <div
+      data-compact-window={!isMaximized ? 'true' : 'false'}
+      className={`relative w-screen h-screen overflow-hidden m-0 p-0 text-slate-900 dark:text-white select-none transition-colors duration-300 ${
+        isMaximized
+          ? 'bg-slate-200/95 dark:bg-[#050507]/95 border-0 rounded-none'
+          : 'border-0 rounded-[28px] bg-transparent dark:bg-transparent'
+      }`}
+    >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      >
+        <div
+          className="absolute -left-24 top-16 w-[520px] h-[520px] rounded-full blur-[120px] opacity-50"
+          style={{
+            background: `radial-gradient(circle, ${glassConfig.accentColor} 0%, transparent 68%)`,
+          }}
+        />
+        <div
+          className="absolute right-[12%] top-[18%] w-[460px] h-[460px] rounded-full blur-[120px] opacity-50"
+          style={{
+            background: `radial-gradient(circle, ${glassConfig.accentColor} 0%, transparent 70%)`,
+          }}
+        />
+        <div
+          className="absolute bottom-[-180px] left-[38%] w-[560px] h-[560px] rounded-full blur-[120px] opacity-50"
+          style={{
+            background: `radial-gradient(circle, ${glassConfig.accentColor} 0%, transparent 72%)`,
+          }}
+        />
+      </div>
+
       {/* Custom Frameless Glass Titlebar (always on top z-[9999]) */}
       <Titlebar forceLightControls={isImmersionOpen} />
 
       {/* Top 3-Column Desktop Area (pt-9 clears custom Titlebar) */}
-      <div className="w-full h-full pt-9 px-2 pb-2 flex gap-2 min-h-0">
+      <div className="relative z-10 w-full h-full pt-9 px-2 pb-2 flex gap-2 min-h-0">
         <Sidebar
           activeRoute={activeRoute}
           isSearchTyping={searchQuery.trim().length > 0}
+          isCompactWindow={!isMaximized}
           likedCount={likedTracks.length}
           playlists={playlists}
           hasActiveTwinRoom={Boolean(roomSnapshot.room)}
@@ -745,6 +856,7 @@ export default function App() {
         <div className="relative flex-1 min-w-0 h-full flex">
           <MainView
             activeRoute={activeRoute}
+            isCompactWindow={!isMaximized}
             canGoBack={historyIndex > 0 || searchQuery.trim().length > 0}
             canGoForward={historyIndex < history.length - 1}
             searchQuery={searchQuery}
@@ -785,13 +897,6 @@ export default function App() {
             onRemoveTrackFromPlaylist={handleRemoveTrackFromPlaylist}
             onOpenPlaylistSync={() => setTwinModalTab('sync')}
           />
-
-          {/* Smooth Progressive Fade & Masked Dual-Stage Blur behind Floating Player Pill */}
-          <div aria-hidden="true" className="bottom-progressive-fade">
-            <div className="bottom-blur-soft rounded-b-[24px]" />
-            <div className="bottom-blur-strong rounded-b-[24px]" />
-            <div className="bottom-scrim rounded-b-[24px]" />
-          </div>
 
           {/* Floating Capsule Player strictly locked inside MainView column */}
           <div className="pointer-events-none absolute inset-x-0 bottom-3.5 z-30 flex justify-center px-3">
@@ -846,6 +951,7 @@ export default function App() {
             <RightPanel
               activeTrack={player.activeTrack}
               isLiked={player.activeTrack ? likedIds.has(player.activeTrack.id) : false}
+              isCompactWindow={!isMaximized}
               errorMessage={player.snapshot.errorMessage}
               lyricLines={player.lyricLines}
               activeLyricIndex={player.activeLyricIndex}

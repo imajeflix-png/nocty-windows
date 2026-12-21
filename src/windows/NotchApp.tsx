@@ -1,11 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Loader2, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
-import {
-  emitPlayerCommand,
-  onPlayerState,
-} from '../lib/desktopBridge';
-import { formatTime } from '../lib/playerLogic';
+import { Heart, Loader2, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
+import { emitPlayerCommand, onPlayerState } from '../lib/desktopBridge';
 import type { PlayerStatePayload } from '../types/music';
 import { CoverArtwork } from '../components/common/CoverArtwork';
 import { APPLE_SPRING } from '../components/common/MotionPrimitives';
@@ -25,172 +21,86 @@ const INITIAL_NOTCH_STATE: PlayerStatePayload = {
 export function NotchApp() {
   const [playerState, setPlayerState] = useState<PlayerStatePayload>(INITIAL_NOTCH_STATE);
   const [isHovered, setIsHovered] = useState(false);
+  const [isPinned, setIsPinned] = useState(false);
+  const [activeTab, setActiveTab] = useState<'now' | 'queue' | 'lyrics'>('now');
+  const isExpanded = isHovered || isPinned;
+  const now = new Date();
+  const isLoading = playerState.state === 'RESOLVING' || playerState.state === 'BUFFERING';
+  const hasTrack = Boolean(playerState.trackId || playerState.title);
+  const idleText = playerState.activeLyricText || playerState.title || 'NOCTY · Siap Diputar';
 
   useEffect(() => {
     document.documentElement.classList.add('dark');
     document.documentElement.style.backgroundColor = 'transparent';
     document.body.style.backgroundColor = 'transparent';
     const rootEl = document.getElementById('root');
-    if (rootEl) {
-      rootEl.style.backgroundColor = 'transparent';
-    }
-    const unlisten = onPlayerState((nextState) => {
-      setPlayerState(nextState);
-    });
+    if (rootEl) rootEl.style.backgroundColor = 'transparent';
+    const unlisten = onPlayerState(setPlayerState);
     void emitPlayerCommand({ type: 'REQUEST_STATE' });
-    return () => {
-      unlisten();
-    };
+    return () => unlisten();
   }, []);
 
-  const isLoading =
-    playerState.state === 'RESOLVING' || playerState.state === 'BUFFERING';
-  const safeDuration = playerState.durationSec > 0 ? playerState.durationSec : 30;
-  const clampedTime = Math.min(playerState.currentTimeSec, safeDuration);
-  const progressPct =
-    safeDuration > 0 ? Math.min(100, Math.max(0, (clampedTime / safeDuration) * 100)) : 0;
-
-  const hasTrack = Boolean(playerState.trackId || playerState.title);
-  const idleText =
-    playerState.activeLyricText || playerState.title || 'NOCTY · Siap Diputar';
-
   return (
-    <div className="w-screen h-screen bg-transparent flex items-start justify-center pt-2 px-3 select-none overflow-hidden">
+    <div className="w-screen h-screen bg-transparent flex items-start justify-center select-none overflow-hidden">
       <motion.section
         aria-label="NOCTY Dynamic Island"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         onFocus={() => setIsHovered(true)}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-            setIsHovered(false);
-          }
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsHovered(false);
         }}
         animate={{
-          width: isHovered ? 410 : 272,
-          height: isHovered ? 114 : 42,
-          borderRadius: isHovered ? 26 : 9999,
+          width: isExpanded ? 520 : 272,
+          height: isExpanded ? 190 : 42,
+          borderRadius: isExpanded ? [18, 18, 28, 28] : [0, 0, 16, 16],
         }}
         transition={APPLE_SPRING}
-        className="relative overflow-hidden bg-[#101014]/90 backdrop-blur-3xl saturate-150 border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_18px_42px_rgba(0,0,0,0.55)] text-white flex flex-col justify-center"
+        className="relative overflow-hidden bg-black/85 backdrop-blur-xl border border-t-0 border-white/15 shadow-[0_18px_42px_rgba(0,0,0,0.55)] text-white"
       >
-        {!isHovered ? (
-          /* Idle Mode: Small Cover + 1 Line of Active Synchronized Lyric */
-          <div className="w-full h-full px-2.5 flex items-center gap-2.5 min-w-0">
-            <CoverArtwork
-              src={playerState.coverUrl}
-              alt={playerState.title || 'NOCTY'}
-              className="w-7 h-7"
-              roundedClassName="rounded-full"
-            />
-            <span className="flex-1 min-w-0 text-[12px] font-medium text-white/95 truncate">
-              {idleText}
-            </span>
-            <button
-              type="button"
-              onClick={() => void emitPlayerCommand({ type: 'TOGGLE_PLAY' })}
-              aria-label={playerState.isPlaying ? 'Jeda lagu' : 'Putar lagu'}
-              className="w-6 h-6 rounded-full bg-white/[0.12] hover:bg-white/[0.2] flex items-center justify-center shrink-0 cursor-pointer"
-            >
-              {isLoading ? (
-                <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
-              ) : playerState.isPlaying ? (
-                <Pause className="w-3 h-3 fill-current" aria-hidden="true" />
-              ) : (
-                <Play className="w-3 h-3 fill-current ml-0.5" aria-hidden="true" />
-              )}
+        {!isExpanded ? (
+          <div className="w-full h-[42px] px-2.5 flex items-center gap-2.5 rounded-b-2xl">
+            <CoverArtwork src={playerState.coverUrl} alt={playerState.title || 'NOCTY'} className="w-7 h-7" roundedClassName="rounded-full" />
+            {playerState.isPlaying && (
+              <div className="flex items-end gap-0.5 h-3 shrink-0" aria-label="Sedang memutar">
+                <motion.span animate={{ height: [3, 12, 5] }} transition={{ repeat: Infinity, duration: 0.7 }} className="w-0.5 bg-white/80 rounded-full" />
+                <motion.span animate={{ height: [8, 4, 12] }} transition={{ repeat: Infinity, duration: 0.55 }} className="w-0.5 bg-white/80 rounded-full" />
+                <motion.span animate={{ height: [5, 10, 3] }} transition={{ repeat: Infinity, duration: 0.65 }} className="w-0.5 bg-white/80 rounded-full" />
+              </div>
+            )}
+            <span className="flex-1 min-w-0 text-[12px] font-medium truncate">{idleText}</span>
+            <button type="button" onClick={() => void emitPlayerCommand({ type: 'TOGGLE_PLAY' })} aria-label={playerState.isPlaying ? 'Jeda lagu' : 'Putar lagu'} className="w-6 h-6 rounded-full bg-white/[0.12] flex items-center justify-center shrink-0">
+              {isLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : playerState.isPlaying ? <Pause className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current ml-0.5" />}
             </button>
           </div>
         ) : (
-          /* Hover Mode: Track Info + Prev/Play/Next + Flat Thin Seek Bar */
-          <div className="w-full h-full px-4 py-3 flex flex-col justify-between gap-2 min-w-0">
-            <div className="flex items-center justify-between gap-3 min-w-0">
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <CoverArtwork
-                  src={playerState.coverUrl}
-                  alt={playerState.title || 'NOCTY'}
-                  className="w-11 h-11"
-                  roundedClassName="rounded-xl"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="text-[13px] font-semibold text-white truncate">
-                    {playerState.title || 'Belum ada lagu aktif'}
-                  </div>
-                  <div className="text-[11px] text-white/60 truncate">
-                    {playerState.activeLyricText || playerState.artist || 'NOCTY Desktop'}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void emitPlayerCommand({ type: 'PREV' })}
-                  aria-label="Lagu sebelumnya"
-                  disabled={!hasTrack}
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-white/75 hover:text-white hover:bg-white/[0.1] disabled:opacity-35 transition-colors cursor-pointer"
-                >
-                  <SkipBack className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void emitPlayerCommand({ type: 'TOGGLE_PLAY' })}
-                  aria-label={playerState.isPlaying ? 'Jeda lagu' : 'Putar lagu'}
-                  disabled={!hasTrack}
-                  className="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center hover:scale-105 active:scale-95 disabled:opacity-40 transition-transform cursor-pointer"
-                >
-                  {isLoading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                  ) : playerState.isPlaying ? (
-                    <Pause className="w-4 h-4 fill-current" aria-hidden="true" />
-                  ) : (
-                    <Play className="w-4 h-4 fill-current ml-0.5" aria-hidden="true" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void emitPlayerCommand({ type: 'NEXT' })}
-                  aria-label="Lagu berikutnya"
-                  disabled={!hasTrack}
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-white/75 hover:text-white hover:bg-white/[0.1] disabled:opacity-35 transition-colors cursor-pointer"
-                >
-                  <SkipForward className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                </button>
-              </div>
+          <div className="w-full h-full px-4 py-3 flex flex-col gap-2" onDoubleClick={() => setIsPinned((pinned) => !pinned)}>
+            <div className="flex items-center justify-center gap-1">
+              {([['now', 'Now Playing'], ['queue', 'Antrean'], ['lyrics', 'Lirik']] as const).map(([tab, label]) => (
+                <button key={tab} type="button" onClick={(event) => { event.stopPropagation(); setActiveTab(tab); }} className={`px-2.5 h-6 rounded-full text-[10px] ${activeTab === tab ? 'bg-white/15 text-white' : 'text-white/55'}`}>{label}</button>
+              ))}
             </div>
-
-            {/* Flat Thin Seek Bar (No Waveforms) */}
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-[10px] text-white/55 tabular-nums w-7 text-right shrink-0">
-                {formatTime(clampedTime)}
-              </span>
-              <div className="relative flex-1 min-w-0 h-3.5 flex items-center group">
-                <div className="w-full h-[3px] rounded-full bg-white/[0.2] overflow-hidden">
-                  <div
-                    className="h-full bg-white rounded-full transition-[width] duration-75"
-                    style={{ width: `${progressPct}%` }}
-                  />
+            <div className="grid grid-cols-[1fr_150px] gap-3 flex-1 min-h-0">
+              <div className="min-w-0 flex gap-3">
+                <CoverArtwork src={playerState.coverUrl} alt={playerState.title || 'NOCTY'} className="w-16 h-16 shrink-0" roundedClassName="rounded-xl" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] font-semibold truncate">{playerState.title || 'Belum ada lagu aktif'}</div>
+                  <div className="text-[11px] text-white/60 truncate">{playerState.artist || 'NOCTY Desktop'}</div>
+                  <div className="flex items-center gap-1 mt-2">
+                    <button type="button" onClick={(event) => { event.stopPropagation(); void emitPlayerCommand({ type: 'PREV' }); }} disabled={!hasTrack} className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center disabled:opacity-35"><SkipBack className="w-3.5 h-3.5 fill-current" /></button>
+                    <button type="button" onClick={(event) => { event.stopPropagation(); void emitPlayerCommand({ type: 'TOGGLE_PLAY' }); }} disabled={!hasTrack} className="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center disabled:opacity-40">
+                      {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : playerState.isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current" />}
+                    </button>
+                    <button type="button" onClick={(event) => { event.stopPropagation(); void emitPlayerCommand({ type: 'NEXT' }); }} disabled={!hasTrack} className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center disabled:opacity-35"><SkipForward className="w-3.5 h-3.5 fill-current" /></button>
+                    <button type="button" onClick={(event) => { event.stopPropagation(); void emitPlayerCommand({ type: 'TOGGLE_LIKE' }); }} className={`w-7 h-7 rounded-full flex items-center justify-center ${playerState.isLiked ? 'text-rose-400' : 'text-white/75'}`}><Heart className={`w-3.5 h-3.5 ${playerState.isLiked ? 'fill-current' : ''}`} /></button>
+                  </div>
                 </div>
-                <input
-                  type="range"
-                  aria-label="Posisi lagu notch"
-                  min={0}
-                  max={safeDuration}
-                  step={0.25}
-                  value={clampedTime}
-                  disabled={!hasTrack}
-                  onChange={(e) =>
-                    void emitPlayerCommand({
-                      type: 'SEEK',
-                      seekTimeSec: Number(e.target.value),
-                    })
-                  }
-                  className="nocty-flat-range absolute inset-0 w-full h-full opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
-                />
               </div>
-              <span className="text-[10px] text-white/55 tabular-nums w-7 shrink-0">
-                {formatTime(safeDuration)}
-              </span>
+              <div className="border-l border-white/10 pl-3">
+                <div className="text-[16px] font-semibold tabular-nums">{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                <div className="text-[10px] text-white/55">{now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}</div>
+                <div className="mt-3 text-[10px] leading-relaxed text-white/75 line-clamp-3">{activeTab === 'queue' ? 'Antrean tersinkron dengan pemutar utama.' : (playerState.activeLyricText || 'Belum ada cuplikan lirik')}</div>
+              </div>
             </div>
           </div>
         )}

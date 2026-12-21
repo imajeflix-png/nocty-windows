@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
+import { LiquiGlass } from '@liqui-design/glass';
 import {
   Moon,
   PictureInPicture2,
@@ -110,8 +111,17 @@ export function AppearanceSettingsModal({
         exit={{ opacity: 0, scale: 0.96, y: 8 }}
         transition={APPLE_SPRING}
         onClick={(e) => e.stopPropagation()}
-        className="nocty-glass-panel w-full max-w-[440px] rounded-[26px] p-5 text-slate-900 dark:text-white space-y-5"
+        className="w-full max-w-[440px]"
       >
+        <LiquiGlass
+          material="frost"
+          frost={0.14}
+          corner="round"
+          radius={26}
+          dispersion={0}
+          className="rounded-[26px] border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.32),0_18px_50px_rgba(0,0,0,0.55)]"
+          contentClassName="p-5 text-slate-900 dark:text-white space-y-5"
+        >
         {/* Header */}
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -120,14 +130,24 @@ export function AppearanceSettingsModal({
               Atur Dynamic Island overlay dan tampilan kaca desktop.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup pengaturan"
-            className="w-8 h-8 rounded-full bg-slate-900/8 dark:bg-white/[0.08] flex items-center justify-center text-slate-900/70 dark:text-white/75 hover:bg-slate-900/14 dark:hover:bg-white/[0.15] transition-colors cursor-pointer shrink-0"
+          <LiquiGlass
+            material="frost"
+            frost={0.12}
+            corner="round"
+            radius={9999}
+            dispersion={0}
+            className="w-8 h-8 shrink-0 rounded-full border border-white/20"
+            contentClassName="w-full h-full flex items-center justify-center"
           >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup pengaturan"
+              className="w-full h-full rounded-full flex items-center justify-center text-slate-900/70 dark:text-white/75 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </LiquiGlass>
         </div>
 
         {/* Segmented Tabs */}
@@ -193,12 +213,14 @@ export function AppearanceSettingsModal({
                     : 'bg-slate-900/20 dark:bg-white/[0.18]'
                 }`}
               >
-                <span
+                <motion.span
                   className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform ${
                     dynamicIslandConfig.enabled
                       ? 'translate-x-5 bg-white dark:bg-black'
                       : 'translate-x-0 bg-white dark:bg-white/75'
                   }`}
+                  whileTap={{ scale: 1.16 }}
+                  transition={APPLE_SPRING}
                 />
               </button>
             </div>
@@ -335,18 +357,20 @@ export function AppearanceSettingsModal({
                     {Math.round(config.bgOpacity * 100)}%
                   </span>
                 </div>
-                <input
-                  type="range"
-                  aria-label="Transparansi kaca"
-                  min={25}
-                  max={90}
-                  step={1}
-                  value={Math.round(config.bgOpacity * 100)}
-                  onChange={(e) =>
-                    onChange({ ...config, bgOpacity: Number(e.target.value) / 100 })
-                  }
-                  className="w-full accent-slate-900 dark:accent-white cursor-pointer"
-                />
+                <motion.div whileTap={{ scale: 1.025 }} transition={APPLE_SPRING}>
+                  <input
+                    type="range"
+                    aria-label="Transparansi kaca"
+                    min={25}
+                    max={90}
+                    step={1}
+                    value={Math.round(config.bgOpacity * 100)}
+                    onChange={(e) =>
+                      onChange({ ...config, bgOpacity: Number(e.target.value) / 100 })
+                    }
+                    className="w-full accent-slate-900 dark:accent-white cursor-pointer"
+                  />
+                </motion.div>
               </label>
 
               <label className="block space-y-1.5">
@@ -356,16 +380,18 @@ export function AppearanceSettingsModal({
                     {Math.round(config.blurPx)} px
                   </span>
                 </div>
-                <input
-                  type="range"
-                  aria-label="Tingkat blur kaca"
-                  min={12}
-                  max={64}
-                  step={1}
-                  value={Math.round(config.blurPx)}
-                  onChange={(e) => onChange({ ...config, blurPx: Number(e.target.value) })}
-                  className="w-full accent-slate-900 dark:accent-white cursor-pointer"
-                />
+                <motion.div whileTap={{ scale: 1.025 }} transition={APPLE_SPRING}>
+                  <input
+                    type="range"
+                    aria-label="Tingkat blur kaca"
+                    min={12}
+                    max={64}
+                    step={1}
+                    value={Math.round(config.blurPx)}
+                    onChange={(e) => onChange({ ...config, blurPx: Number(e.target.value) })}
+                    className="w-full accent-slate-900 dark:accent-white cursor-pointer"
+                  />
+                </motion.div>
               </label>
 
               <label className="block space-y-1.5">
@@ -377,18 +403,20 @@ export function AppearanceSettingsModal({
                     {Math.round(config.glowOpacity * 100)}%
                   </span>
                 </div>
-                <input
-                  type="range"
-                  aria-label="Pendar dan glow kaca"
-                  min={0}
-                  max={45}
-                  step={1}
-                  value={Math.round(config.glowOpacity * 100)}
-                  onChange={(e) =>
-                    onChange({ ...config, glowOpacity: Number(e.target.value) / 100 })
-                  }
-                  className="w-full accent-slate-900 dark:accent-white cursor-pointer"
-                />
+                <motion.div whileTap={{ scale: 1.025 }} transition={APPLE_SPRING}>
+                  <input
+                    type="range"
+                    aria-label="Pendar dan glow kaca"
+                    min={0}
+                    max={45}
+                    step={1}
+                    value={Math.round(config.glowOpacity * 100)}
+                    onChange={(e) =>
+                      onChange({ ...config, glowOpacity: Number(e.target.value) / 100 })
+                    }
+                    className="w-full accent-slate-900 dark:accent-white cursor-pointer"
+                  />
+                </motion.div>
               </label>
             </div>
 
@@ -415,6 +443,7 @@ export function AppearanceSettingsModal({
             </div>
           </div>
         )}
+        </LiquiGlass>
       </motion.div>
     </motion.div>
   );

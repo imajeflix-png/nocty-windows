@@ -86,6 +86,7 @@ export type PlayerCommandType =
   | 'NEXT'
   | 'PREV'
   | 'SEEK'
+  | 'TOGGLE_LIKE'
   | 'REQUEST_STATE';
 
 export interface PlayerCommandPayload {
@@ -103,4 +104,5 @@ export interface PlayerStatePayload {
   currentTimeSec: number;
   durationSec: number;
   activeLyricText: string;
+  isLiked?: boolean;
 }

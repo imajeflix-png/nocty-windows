@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
+import { LiquiGlass } from '@liqui-design/glass';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -48,6 +49,7 @@ interface MainViewProps {
   isLyricsSynced?: boolean;
   activeMood?: string | null;
   rightPanelOpen: boolean;
+  isCompactWindow?: boolean;
   onGoBack: () => void;
   onGoForward: () => void;
   onSearchChange: (q: string) => void;
@@ -111,6 +113,7 @@ export function MainView({
   isLyricsSynced = true,
   activeMood = null,
   rightPanelOpen,
+  isCompactWindow = false,
   onGoBack,
   onGoForward,
   onSearchChange,
@@ -965,7 +968,7 @@ export function MainView({
   };
 
   return (
-    <main className="nocty-glass-main flex-1 rounded-[24px] overflow-y-auto relative min-w-0 flex flex-col text-slate-900 dark:text-white">
+    <main className={`${isCompactWindow ? 'bg-black/28 backdrop-blur-md border-0 rounded-[28px]' : 'nocty-glass-main !bg-black/28 rounded-[24px]'} flex-1 overflow-y-auto relative min-w-0 flex flex-col text-slate-900 dark:text-white`}>
       {/* Sticky Transparent Glass Header */}
       <header className="sticky top-0 z-20 h-14 px-5 flex items-center justify-between gap-4 bg-white/50 dark:bg-[#101012]/65 backdrop-blur-2xl shrink-0">
         <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -991,7 +994,15 @@ export function MainView({
           </div>
 
           {/* Glass Search Capsule */}
-          <div className="w-full max-w-[360px] h-9 rounded-full bg-slate-900/6 dark:bg-white/[0.06] backdrop-blur-xl border border-slate-900/10 dark:border-white/[0.08] focus-within:bg-slate-900/10 dark:focus-within:bg-white/[0.1] px-3.5 flex items-center gap-2.5 transition-colors">
+          <LiquiGlass
+            material="frost"
+            frost={0.08}
+            corner="round"
+            radius={9999}
+            dispersion={0.05}
+            className="w-full max-w-[360px] h-9 border border-white/30 shadow-[inset_0_1px_1px_rgba(255,255,255,0.55),inset_0_-1px_2px_rgba(255,255,255,0.18),0_20px_50px_rgba(0,0,0,0.4)]"
+            contentClassName="h-full w-full rounded-full px-3.5 flex items-center gap-2.5"
+          >
             {isSearching ? (
               <Loader2
                 className="w-4 h-4 text-slate-900/60 dark:text-white/60 animate-spin shrink-0"
@@ -1021,7 +1032,7 @@ export function MainView({
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             )}
-          </div>
+          </LiquiGlass>
         </div>
 
         <button
@@ -1039,8 +1050,8 @@ export function MainView({
         </button>
       </header>
 
-      {/* Main Content (with pb-32 clearance so bottom rows scroll above Floating Player Pill) */}
-      <div className="flex-1 px-6 pb-32 pt-2">{renderBody()}</div>
+      {/* Main content with enough bottom clearance for the floating player pill */}
+      <div className="flex-1 px-6 pb-28 pt-20">{renderBody()}</div>
     </main>
   );
 }
