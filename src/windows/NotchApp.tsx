@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { Heart, Loader2, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { getCurrentWindow, LogicalPosition, LogicalSize } from '@tauri-apps/api/window';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { emitPlayerCommand, onPlayerState } from '../lib/desktopBridge';
 import { isDesktopRuntime } from '../lib/desktopBridge';
 import { DYNAMIC_ISLAND_STORAGE_KEY, type DynamicIslandConfig } from '../lib/dynamicIslandConfig';
@@ -52,6 +53,12 @@ export function NotchApp() {
   const isNotch = config.shapeModel === 'notch';
   const isGlass = config.style !== 'oled_black';
   const now = new Date();
+  const lyrics = playerState.lyrics ?? [];
+  const activeLyricIndex = lyrics.reduce(
+    (active, lyric, index) => (lyric.time <= playerState.currentTimeSec ? index : active),
+    -1
+  );
+  const queue = playerState.queue ?? [];
 
   useEffect(() => {
     document.documentElement.classList.add('dark');
@@ -63,9 +70,18 @@ export function NotchApp() {
     void emitPlayerCommand({ type: 'REQUEST_STATE' });
     const refreshConfig = () => setConfig(loadNotchConfig());
     window.addEventListener('storage', refreshConfig);
+    let tauriUnlisten: UnlistenFn | undefined;
+    if (isDesktopRuntime()) {
+      void listen('nocty-settings-updated', refreshConfig)
+        .then((unlisten) => {
+          tauriUnlisten = unlisten;
+        })
+        .catch(() => {});
+    }
     return () => {
       unlisten();
       window.removeEventListener('storage', refreshConfig);
+      tauriUnlisten?.();
     };
   }, []);
 
@@ -75,14 +91,14 @@ export function NotchApp() {
   const panelWidth = (expanded ? 520 : 272) * sizeScale;
   const panelHeight = expanded ? 190 : 42;
   const panelStyle = isGlass
-    ? 'bg-white/10 backdrop-blur-2xl saturate-150 border border-white/35'
-    : 'bg-black/95 backdrop-blur-xl border border-white/15';
+    ? 'bg-[#0e0f14]/82 border border-white/20'
+    : 'bg-[#050507]/95 border border-white/15';
 
   useEffect(() => {
     if (!isDesktopRuntime()) return;
     const win = getCurrentWindow();
-    const width = Math.ceil(panelWidth + (isNotch ? 32 : 32));
-    const height = Math.ceil((expanded ? panelHeight : 42) + (isNotch ? 16 : 24));
+    const width = Math.ceil(panelWidth + 56);
+    const height = Math.ceil((expanded ? panelHeight : 42) + 58);
 
     const resizeAndCenter = async () => {
       try {
@@ -92,12 +108,11 @@ export function NotchApp() {
         if (monitor) {
           const scale = monitor.scaleFactor || 1;
           const monitorWidth = monitor.size.width / scale;
-          const monitorHeight = monitor.size.height / scale;
           const monitorX = monitor.position.x / scale;
           const monitorY = monitor.position.y / scale;
           await win.setPosition(
             new LogicalPosition(
-              monitorX + (monitorWidth - width) / 2 + (config.offsetX ?? 0),
+              Math.round(monitorX + (monitorWidth - width) / 2 + (config.offsetX ?? 0)),
               isNotch ? monitorY : monitorY + 8 + (config.offsetY ?? 0)
             )
           );
@@ -110,7 +125,7 @@ export function NotchApp() {
   }, [expanded, panelWidth, panelHeight, isNotch, config.offsetX, config.offsetY]);
 
   return (
-    <div className="w-screen h-screen bg-transparent pointer-events-none flex items-start justify-center select-none overflow-hidden">
+    <div className={`w-screen h-screen bg-transparent pointer-events-none flex items-start justify-center select-none overflow-hidden ${isNotch ? 'p-7 pt-2' : 'p-7'}`}>
       <motion.section
         ref={panelRef}
         aria-label="NOCTY Dynamic Island"
@@ -127,10 +142,23 @@ export function NotchApp() {
           x: config.offsetX ?? 0,
         }}
         transition={MORPH_SPRING}
-        className={`pointer-events-auto relative overflow-visible text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)] ${panelStyle} ${
+        className={`pointer-events-auto relative overflow-hidden text-white ${panelStyle} ${
           isNotch ? 'rounded-b-[24px]' : 'rounded-full'
-        } shadow-[inset_0_1px_1px_rgba(255,255,255,0.6),inset_0_-1px_2px_rgba(255,255,255,0.2),0_18px_40px_rgba(0,0,0,0.35)]`}
+        } shadow-[0_12px_32px_rgba(0,0,0,0.38),0_2px_8px_rgba(0,0,0,0.25)]`}
       >
+        {isGlass && playerState.coverUrl && (
+          <img
+            src={playerState.coverUrl}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover scale-125 blur-[48px] opacity-32"
+          />
+        )}
+        {isGlass && (
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/12 via-transparent to-white/5" />
+        )}
+        <div className="pointer-events-none absolute inset-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),inset_0_-1px_0_rgba(255,255,255,0.08)]" />
         {isNotch && (
           <>
             <span aria-hidden="true" className="pointer-events-none absolute -left-3 top-0 w-3 h-3 rounded-br-full bg-white/15" />
@@ -167,22 +195,43 @@ export function NotchApp() {
               animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
               exit={{ opacity: 0, scale: 0.92, filter: 'blur(6px)' }}
               transition={CONTENT_TRANSITION}
-              className="w-full h-full px-4 py-3 flex flex-col gap-2 overflow-hidden rounded-[28px]"
+              className="relative z-10 w-full h-full pt-3.5 px-5 pb-4 flex flex-col gap-2 overflow-hidden rounded-[28px]"
             >
-              <div className="flex items-center justify-center gap-1">
-                {([['now', 'Now Playing'], ['queue', 'Antrean'], ['lyrics', 'Lirik']] as const).map(([tab, label]) => (
-                  <button key={tab} type="button" onClick={(event) => { event.stopPropagation(); setActiveTab(tab); }} className="relative px-2.5 h-6 rounded-full text-[10px]">
-                    {activeTab === tab && <motion.span layoutId="notch-tab" transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }} className="absolute inset-0 rounded-full bg-white/18 backdrop-blur-md border border-white/35" />}
-                    <span className="relative z-10">{label}</span>
-                  </button>
-                ))}
+              <div className="flex justify-center">
+                <div className="relative flex p-0.5 rounded-full bg-white/8">
+                  {([['now', 'Now Playing'], ['queue', 'Antrean'], ['lyrics', 'Lirik']] as const).map(([tab, label]) => (
+                    <button key={tab} type="button" onClick={(event) => { event.stopPropagation(); setActiveTab(tab); }} className="relative px-2.5 h-6 rounded-full text-[10px]">
+                      {activeTab === tab && <motion.span layoutId="notch-tab" transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }} className="absolute inset-0 rounded-full bg-white/18 backdrop-blur-md border border-white/35" />}
+                      <span className="relative z-10">{label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
+              {activeTab === 'queue' ? (
+                <div className="max-h-[140px] overflow-y-auto pr-1 space-y-1.5">
+                  {queue.length === 0 ? <p className="text-[11px] text-white/50 text-center py-8">Antrean kosong</p> : queue.map((track, index) => (
+                    <button key={`${track.id}-${index}`} type="button" onClick={(event) => { event.stopPropagation(); void emitPlayerCommand({ type: 'PLAY_TRACK', trackId: track.id }); }} className="w-full flex items-center gap-2.5 rounded-xl px-2 py-1.5 bg-white/[0.06] hover:bg-white/[0.1] text-left">
+                      <CoverArtwork src={track.coverUrl} alt={track.title} className="w-8 h-8 shrink-0" roundedClassName="rounded-lg" />
+                      <div className="min-w-0 flex-1"><div className="text-[11px] font-medium truncate">{track.title}</div><div className="text-[9px] text-white/50 truncate">{track.artist}</div></div>
+                      <span className="text-[9px] text-white/45 tabular-nums">{Math.floor(track.durationSec / 60)}:{String(Math.floor(track.durationSec % 60)).padStart(2, '0')}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : activeTab === 'lyrics' ? (
+                <div className="max-h-[140px] overflow-y-auto px-2 space-y-1.5 text-center">
+                  {lyrics.length === 0 ? <p className="text-[11px] text-white/50 py-8">Lirik sinkron tidak tersedia</p> : lyrics.map((line, index) => (
+                    <div key={`${line.time}-${index}`} className={`text-[11px] leading-snug ${index === activeLyricIndex ? 'text-white font-medium' : 'text-white/40'}`}>{line.text}</div>
+                  ))}
+                </div>
+              ) : (
               <div className="grid grid-cols-[1fr_150px] gap-3 flex-1 min-h-0">
                 <div className="flex min-w-0 gap-3">
                   <CoverArtwork src={playerState.coverUrl} alt={playerState.title || 'NOCTY'} className="w-16 h-16 shrink-0" roundedClassName="rounded-xl" />
                   <div className="min-w-0 flex-1">
                     <div className="text-[13px] font-semibold truncate">{playerState.title || 'Belum ada lagu aktif'}</div>
                     <div className="text-[11px] text-white/60 truncate">{playerState.artist || 'NOCTY Desktop'}</div>
+                    <div className="mt-1.5 h-[3px] w-full rounded-full bg-white/15 overflow-hidden"><motion.div className="h-full bg-white/80 rounded-full" animate={{ width: `${playerState.durationSec > 0 ? Math.min(100, playerState.currentTimeSec / playerState.durationSec * 100) : 0}%` }} /></div>
+                    <AnimatePresence mode="wait"><motion.div key={activeLyricIndex} initial={{ opacity: 0, filter: 'blur(4px)', y: 2 }} animate={{ opacity: 1, filter: 'blur(0px)', y: 0 }} exit={{ opacity: 0, filter: 'blur(4px)' }} transition={{ duration: 0.25 }} className="mt-1.5 text-[9px] text-white/70 truncate">{activeLyricIndex >= 0 ? lyrics[activeLyricIndex]?.text : playerState.activeLyricText}</motion.div></AnimatePresence>
                     <div className="flex items-center gap-1 mt-2">
                       <button type="button" onClick={(event) => { event.stopPropagation(); void emitPlayerCommand({ type: 'PREV' }); }} className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center"><SkipBack className="w-3.5 h-3.5 fill-current" /></button>
                       <button type="button" onClick={(event) => { event.stopPropagation(); void emitPlayerCommand({ type: 'TOGGLE_PLAY' }); }} className="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center">{playerState.isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current" />}</button>
@@ -192,11 +241,11 @@ export function NotchApp() {
                   </div>
                 </div>
                 <div className="border-l border-white/10 pl-3">
-                  <div className="text-[16px] font-semibold tabular-nums">{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
-                  <div className="text-[10px] text-white/55">{now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}</div>
-                  <div className="mt-3 text-[10px] leading-relaxed text-white/75 line-clamp-3">{activeTab === 'queue' ? 'Antrean tersinkron dengan pemutar utama.' : playerState.activeLyricText || 'Belum ada cuplikan lirik'}</div>
+                  <div className="text-2xl font-semibold tabular-nums tracking-tight text-white/95">{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                  <div className="text-[11px] uppercase tracking-wider text-white/50">{now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}</div>
                 </div>
               </div>
+              )}
             </motion.div>
           )}
         </AnimatePresence>

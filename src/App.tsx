@@ -623,11 +623,17 @@ export default function App() {
       durationSec: player.snapshot.durationSec || track?.durationSec || 0,
       activeLyricText: player.activeLyricLine?.text ?? '',
       isLiked: track ? likedTracks.some((liked) => liked.id === track.id) : false,
+      lyrics: player.lyricLines.map((line) => ({ time: line.timeMs / 1000, text: line.text })),
+      queue: (player.isRadioMode ? player.radioQueue : player.queue).slice(0, 20),
     });
   }, [
     player.snapshot,
     player.activeTrack,
     player.activeLyricLine,
+    player.lyricLines,
+    player.queue,
+    player.radioQueue,
+    player.isRadioMode,
     likedTracks,
   ]);
 
@@ -872,8 +878,14 @@ export default function App() {
           accountName={authState.profile?.display_name || 'Pendengar NOCTY'}
           onNavigate={handleNavigate}
           onCreatePlaylist={handleCreatePlaylist}
-          onOpenAppearance={() => setSettingsTab('appearance')}
-          onOpenSettings={() => setSettingsTab('dynamic-island')}
+          onOpenAppearance={() => {
+            setSearchQuery('');
+            handleNavigate({ kind: 'settings' });
+          }}
+          onOpenSettings={() => {
+            setSearchQuery('');
+            handleNavigate({ kind: 'settings' });
+          }}
           onOpenTwinRoom={() => setTwinModalTab('twin')}
           onOpenAccount={() => setTwinModalTab('account')}
         />
@@ -881,6 +893,14 @@ export default function App() {
         <div className="relative flex-1 min-w-0 h-full flex">
           <MainView
             activeRoute={activeRoute}
+            glassConfig={glassConfig}
+            dynamicIslandConfig={dynamicIslandConfig}
+            onGlassConfigChange={setGlassConfig}
+            onDynamicIslandChange={setDynamicIslandConfig}
+            accountName={authState.profile?.display_name || authState.profile?.username}
+            accountMode={authState.mode}
+            onOpenAccount={() => setTwinModalTab('account')}
+            onOpenSync={() => setTwinModalTab('sync')}
             isCompactWindow={!isMaximized}
             canGoBack={historyIndex > 0 || searchQuery.trim().length > 0}
             canGoForward={historyIndex < history.length - 1}

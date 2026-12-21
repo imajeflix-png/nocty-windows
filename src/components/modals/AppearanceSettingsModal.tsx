@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { LiquiGlass } from '@liqui-design/glass';
+import { emit } from '@tauri-apps/api/event';
+import { isDesktopRuntime } from '../../lib/desktopBridge';
 import { FolderOpen, RefreshCw, Trash2, X } from 'lucide-react';
 import type { DynamicIslandConfig, DynamicIslandDisplayMode } from '../../lib/dynamicIslandConfig';
 import { DEFAULT_GLASS_CONFIG, type GlassConfig } from '../../lib/glassConfig';
@@ -8,12 +10,13 @@ import { DEFAULT_GLASS_CONFIG, type GlassConfig } from '../../lib/glassConfig';
 export type SettingsModalTab = 'general' | 'audio' | 'appearance' | 'dynamic-island' | 'storage';
 
 interface AppearanceSettingsModalProps {
+  variant?: 'modal' | 'page';
   initialTab?: SettingsModalTab;
   config: GlassConfig;
   dynamicIslandConfig: DynamicIslandConfig;
   onChange: (next: GlassConfig) => void;
   onDynamicIslandChange: (next: DynamicIslandConfig) => void;
-  onClose: () => void;
+  onClose?: () => void;
   accountName?: string;
   accountMode?: string;
   onOpenAccount?: () => void;
@@ -36,6 +39,7 @@ function loadPrefs(): Record<string, unknown> {
 
 export function AppearanceSettingsModal({
   initialTab = 'general',
+  variant = 'modal',
   config,
   dynamicIslandConfig,
   onChange,
@@ -48,9 +52,15 @@ export function AppearanceSettingsModal({
 }: AppearanceSettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsModalTab>(initialTab);
   const [prefs, setPrefs] = useState<Record<string, unknown>>(loadPrefs);
+  const [savedBadge, setSavedBadge] = useState(false);
+  const broadcastSettings = (next: Record<string, unknown>) => {
+    localStorage.setItem(PREF_KEY, JSON.stringify(next));
+    window.dispatchEvent(new Event('nocty-settings-updated'));
+    if (isDesktopRuntime()) void emit('nocty-settings-updated', next).catch(() => {});
+  };
   const update = (key: string, value: unknown) => setPrefs((prev) => {
     const next = { ...prev, [key]: value };
-    localStorage.setItem(PREF_KEY, JSON.stringify(next));
+    broadcastSettings(next);
     return next;
   });
   const bool = (key: string, fallback = true) => typeof prefs[key] === 'boolean' ? prefs[key] as boolean : fallback;
@@ -58,7 +68,7 @@ export function AppearanceSettingsModal({
 
   useEffect(() => setActiveTab(initialTab), [initialTab]);
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
+    const onKeyDown = (event: KeyboardEvent) => event.key === 'Escape' && onClose?.();
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
@@ -66,8 +76,8 @@ export function AppearanceSettingsModal({
   const Toggle = ({ label, pref, fallback = true }: { label: string; pref: string; fallback?: boolean }) => (
     <div className="flex items-center justify-between gap-3 py-2">
       <span className="text-[12px] text-white/80">{label}</span>
-      <motion.button type="button" role="switch" aria-checked={bool(pref, fallback)} onClick={() => update(pref, !bool(pref, fallback))} className={`relative w-11 h-6 rounded-full shrink-0 ${bool(pref, fallback) ? 'bg-sky-400/70' : 'bg-white/15'}`}>
-        <motion.span layout animate={{ x: bool(pref, fallback) ? 20 : 0 }} transition={{ type: 'spring', stiffness: 500, damping: 30 }} whileTap={{ scaleX: 1.22, scaleY: 1.12 }} className="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-white/15 backdrop-blur-md border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]" />
+      <motion.button type="button" role="switch" aria-checked={bool(pref, fallback)} onClick={(event) => { event.stopPropagation(); update(pref, !bool(pref, fallback)); }} className={`w-12 h-7 rounded-full p-0.5 relative flex items-center shrink-0 ${bool(pref, fallback) ? 'bg-sky-400/70' : 'bg-white/15'}`}>
+        <motion.span animate={{ x: bool(pref, fallback) ? 20 : 0 }} transition={{ type: 'spring', stiffness: 450, damping: 32 }} className="w-6 h-6 rounded-full bg-white/15 backdrop-blur-md border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]" />
       </motion.button>
     </div>
   );
@@ -104,13 +114,25 @@ export function AppearanceSettingsModal({
   const effectDefaults = [true, true, true, false, true, true, false, false, true];
   const effectValues = effects.map((_, i) => typeof prefs[`effect-${i}`] === 'boolean' ? prefs[`effect-${i}`] as boolean : effectDefaults[i]);
 
+  const saveChanges = () => {
+    broadcastSettings(prefs);
+    setSavedBadge(true);
+    window.setTimeout(() => setSavedBadge(false), 1600);
+  };
+
   return (
-    <motion.div role="dialog" aria-modal="true" aria-label="Pengaturan NOCTY" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="fixed inset-0 z-[60] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4 pt-12">
-      <motion.div initial={{ opacity: 0, scale: 0.96, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96, y: 8 }} transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }} onClick={(e) => e.stopPropagation()} className="w-full max-w-[760px] max-h-[82vh]">
+    <motion.div role={variant === 'modal' ? 'dialog' : undefined} aria-modal={variant === 'modal' ? 'true' : undefined} aria-label="Pengaturan NOCTY" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={variant === 'modal' ? onClose : undefined} className={variant === 'modal' ? 'fixed inset-0 z-[60] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4 pt-12' : 'w-full max-w-4xl mx-auto px-8 py-6 pb-32'}>
+      <motion.div initial={{ opacity: 0, scale: 0.96, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96, y: 8 }} transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }} onClick={(e) => e.stopPropagation()} className={variant === 'modal' ? 'w-full max-w-[760px] max-h-[82vh]' : 'w-full'}>
         <LiquiGlass material="frost" frost={0.08} corner="round" radius={26} dispersion={0.05} className="rounded-[26px] border border-white/30 shadow-[inset_0_1px_1px_rgba(255,255,255,0.55),0_20px_50px_rgba(0,0,0,0.45)]" contentClassName="p-5 text-white">
+          {variant === 'page' && (
+            <div className="sticky top-0 z-20 -mx-5 -mt-5 mb-4 px-5 py-3 flex justify-end bg-black/20 backdrop-blur-md">
+              {savedBadge && <span className="mr-3 self-center text-[11px] text-emerald-300">Tersimpan</span>}
+              <motion.button type="button" whileTap={{ scale: 0.96 }} onClick={saveChanges} className="h-9 px-4 rounded-full bg-white/15 backdrop-blur-md border border-white/35 text-[12px]">Simpan Perubahan</motion.button>
+            </div>
+          )}
           <div className="flex items-center justify-between gap-3">
             <div><h2 className="text-[16px] font-semibold">Pengaturan</h2><p className="text-[11px] text-white/55">NOCTY Desktop v1.5.7 • Liquid Glass</p></div>
-            <LiquiGlass material="frost" frost={0.08} corner="round" radius={9999} className="w-8 h-8 rounded-full border border-white/30"><button type="button" onClick={onClose} aria-label="Tutup pengaturan" className="w-full h-full flex items-center justify-center"><X className="w-4 h-4" /></button></LiquiGlass>
+            {variant === 'modal' && <LiquiGlass material="frost" frost={0.08} corner="round" radius={9999} className="w-8 h-8 rounded-full border border-white/30"><button type="button" onClick={onClose} aria-label="Tutup pengaturan" className="w-full h-full flex items-center justify-center"><X className="w-4 h-4" /></button></LiquiGlass>}
           </div>
           <div role="tablist" className="relative grid grid-cols-5 gap-1 p-1 mt-4 rounded-2xl bg-white/[0.06] border border-white/10">
             {TABS.map((tab) => (

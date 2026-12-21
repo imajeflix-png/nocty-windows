@@ -87,11 +87,13 @@ export type PlayerCommandType =
   | 'PREV'
   | 'SEEK'
   | 'TOGGLE_LIKE'
+  | 'PLAY_TRACK'
   | 'REQUEST_STATE';
 
 export interface PlayerCommandPayload {
   type: PlayerCommandType;
   seekTimeSec?: number;
+  trackId?: string;
 }
 
 export interface PlayerStatePayload {
@@ -105,4 +107,6 @@ export interface PlayerStatePayload {
   durationSec: number;
   activeLyricText: string;
   isLiked?: boolean;
+  lyrics?: Array<{ time: number; text: string }>;
+  queue?: Track[];
 }

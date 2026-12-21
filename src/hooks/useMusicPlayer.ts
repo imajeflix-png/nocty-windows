@@ -258,12 +258,20 @@ export function useMusicPlayer(options: UseMusicPlayerOptions = {}) {
             seek(command.seekTimeSec);
           }
           break;
+        case 'PLAY_TRACK': {
+          const targetId = command.trackId;
+          if (targetId) {
+            const target = [...queueRef.current, ...radioQueue].find((track) => track.id === targetId);
+            if (target) void playTrack(target, isRadioMode ? radioQueue : queueRef.current);
+          }
+          break;
+        }
         case 'REQUEST_STATE':
           broadcastPlayerStateRef.current();
           break;
       }
     });
-  }, [togglePlay, next, prev, seek]);
+  }, [togglePlay, next, prev, seek, playTrack, radioQueue, isRadioMode]);
 
   // Lyrics helpers
   const loadLyricsFromLrc = useCallback((lrcText: string) => {
@@ -306,8 +314,10 @@ export function useMusicPlayer(options: UseMusicPlayerOptions = {}) {
       currentTimeSec: snapshot.currentTimeSec,
       durationSec: snapshot.durationSec || activeTrack?.durationSec || 0,
       activeLyricText: activeLyricLine?.text ?? '',
+      lyrics: lyricLines.map((line) => ({ time: line.timeMs / 1000, text: line.text })),
+      queue: (isRadioMode ? radioQueue : queue).slice(0, 20),
     });
-  }, [snapshot, activeTrack, activeLyricLine]);
+  }, [snapshot, activeTrack, activeLyricLine, lyricLines, isRadioMode, radioQueue, queue]);
 
   broadcastPlayerStateRef.current = broadcastPlayerState;
 

@@ -22,6 +22,9 @@ import { groupAlbumReleases, type AlbumRelease } from '../../services/itunesSear
 import type { LyricLine, Track } from '../../types/music';
 import type { DesktopPlaylist, DesktopRoute } from '../../types/navigation';
 import { CoverArtwork } from '../common/CoverArtwork';
+import { AppearanceSettingsModal } from '../modals/AppearanceSettingsModal';
+import type { DynamicIslandConfig } from '../../lib/dynamicIslandConfig';
+import type { GlassConfig } from '../../lib/glassConfig';
 
 interface MainViewProps {
   activeRoute: DesktopRoute;
@@ -50,6 +53,14 @@ interface MainViewProps {
   activeMood?: string | null;
   rightPanelOpen: boolean;
   isCompactWindow?: boolean;
+  glassConfig?: GlassConfig;
+  dynamicIslandConfig?: DynamicIslandConfig;
+  onGlassConfigChange?: (next: GlassConfig) => void;
+  onDynamicIslandChange?: (next: DynamicIslandConfig) => void;
+  accountName?: string;
+  accountMode?: string;
+  onOpenAccount?: () => void;
+  onOpenSync?: () => void;
   onGoBack: () => void;
   onGoForward: () => void;
   onSearchChange: (q: string) => void;
@@ -114,6 +125,14 @@ export function MainView({
   activeMood = null,
   rightPanelOpen,
   isCompactWindow = false,
+  glassConfig,
+  dynamicIslandConfig,
+  onGlassConfigChange,
+  onDynamicIslandChange,
+  accountName,
+  accountMode,
+  onOpenAccount,
+  onOpenSync,
   onGoBack,
   onGoForward,
   onSearchChange,
@@ -929,6 +948,24 @@ export function MainView({
     }
 
     switch (activeRoute.kind) {
+      case 'settings':
+        if (glassConfig && dynamicIslandConfig && onGlassConfigChange && onDynamicIslandChange) {
+          return (
+            <AppearanceSettingsModal
+              variant="page"
+              initialTab="general"
+              config={glassConfig}
+              dynamicIslandConfig={dynamicIslandConfig}
+              onChange={onGlassConfigChange}
+              onDynamicIslandChange={onDynamicIslandChange}
+              accountName={accountName}
+              accountMode={accountMode}
+              onOpenAccount={onOpenAccount}
+              onOpenSync={onOpenSync}
+            />
+          );
+        }
+        return null;
       case 'home':
         return renderHome();
       case 'search':

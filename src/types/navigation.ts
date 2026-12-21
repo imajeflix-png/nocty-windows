@@ -17,5 +17,6 @@ export type DesktopRoute =
   | { kind: 'library' }
   | { kind: 'liked' }
   | { kind: 'lyrics' }
+  | { kind: 'settings' }
   | { kind: 'playlist'; playlistId: string }
   | { kind: 'album'; albumId: string; title: string; artist: string; coverUrl: string; releaseYear?: number; tracks: Track[] };

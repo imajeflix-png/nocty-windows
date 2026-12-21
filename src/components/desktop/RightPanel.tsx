@@ -209,9 +209,9 @@ export function RightPanel({
 
               {upcomingQueue.length > 0 ? (
                 <div className="space-y-1">
-                  {upcomingQueue.slice(0, 10).map((track) => (
+                  {upcomingQueue.slice(0, 10).map((track, index) => (
                     <div
-                      key={track.id}
+                      key={`${track.id}-${index}`}
                       onClick={() => onPlayTrack(track)}
                       role="button"
                       tabIndex={0}
