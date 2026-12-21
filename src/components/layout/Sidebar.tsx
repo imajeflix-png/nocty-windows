@@ -249,9 +249,10 @@ export function Sidebar({
             onClick={onOpenSettings}
             aria-label="Pengaturan NOCTY dan Dynamic Island"
             title="Pengaturan"
-            className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 text-slate-900/55 hover:text-slate-900 hover:bg-slate-900/8 dark:text-white/60 dark:hover:text-white dark:hover:bg-white/[0.1] transition-colors cursor-pointer"
+            className="h-9 px-2.5 rounded-xl flex items-center gap-2 shrink-0 text-slate-900/70 hover:text-slate-900 hover:bg-slate-900/8 dark:text-white/70 dark:hover:text-white dark:hover:bg-white/[0.1] transition-colors cursor-pointer"
           >
-            <Settings className="w-3.5 h-3.5" aria-hidden="true" />
+            <Settings className="w-4 h-4" aria-hidden="true" />
+            <span className="text-[12px] font-medium">Pengaturan</span>
           </button>
         </div>
       </div>

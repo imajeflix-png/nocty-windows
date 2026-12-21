@@ -1,10 +1,11 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { Heart, Loader2, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
-import { getCurrentWindow, LogicalPosition, LogicalSize } from '@tauri-apps/api/window';
+import { getCurrentWindow, PhysicalPosition, PhysicalSize } from '@tauri-apps/api/window';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { emitPlayerCommand, onPlayerState } from '../lib/desktopBridge';
 import { isDesktopRuntime } from '../lib/desktopBridge';
+import { LiquiGlass } from '@liqui-design/glass';
 import { DYNAMIC_ISLAND_STORAGE_KEY, type DynamicIslandConfig } from '../lib/dynamicIslandConfig';
 import type { PlayerStatePayload } from '../types/music';
 import { CoverArtwork } from '../components/common/CoverArtwork';
@@ -48,7 +49,17 @@ export function NotchApp() {
   const [pinned, setPinned] = useState(false);
   const [activeTab, setActiveTab] = useState<'now' | 'queue' | 'lyrics'>('now');
   const [config, setConfig] = useState<DynamicIslandConfig>(() => loadNotchConfig());
+  const [closeDelay, setCloseDelay] = useState(() => {
+    try {
+      const prefs = JSON.parse(localStorage.getItem('nocty_android_v157_preferences') || '{}') as Record<string, unknown>;
+      const raw = prefs['di-delay'];
+      return typeof raw === 'string' ? Number.parseInt(raw, 10) || 150 : 150;
+    } catch {
+      return 150;
+    }
+  });
   const panelRef = useRef<HTMLElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
   const expanded = hovered || pinned;
   const isNotch = config.shapeModel === 'notch';
   const isGlass = config.style !== 'oled_black';
@@ -68,7 +79,13 @@ export function NotchApp() {
     if (root) root.style.backgroundColor = 'transparent';
     const unlisten = onPlayerState((state) => setPlayerState(state));
     void emitPlayerCommand({ type: 'REQUEST_STATE' });
-    const refreshConfig = () => setConfig(loadNotchConfig());
+    const refreshConfig = () => {
+      setConfig(loadNotchConfig());
+      try {
+        const prefs = JSON.parse(localStorage.getItem('nocty_android_v157_preferences') || '{}') as Record<string, unknown>;
+        setCloseDelay(typeof prefs['di-delay'] === 'string' ? Number.parseInt(prefs['di-delay'] as string, 10) || 150 : 150);
+      } catch {}
+    };
     window.addEventListener('storage', refreshConfig);
     let tauriUnlisten: UnlistenFn | undefined;
     if (isDesktopRuntime()) {
@@ -97,41 +114,45 @@ export function NotchApp() {
   useEffect(() => {
     if (!isDesktopRuntime()) return;
     const win = getCurrentWindow();
-    const width = Math.ceil(panelWidth + 56);
-    const height = Math.ceil((expanded ? panelHeight : 42) + 58);
-
     const resizeAndCenter = async () => {
       try {
         await win.setIgnoreCursorEvents(false);
-        await win.setSize(new LogicalSize(width, height));
         const monitor = await win.currentMonitor();
-        if (monitor) {
-          const scale = monitor.scaleFactor || 1;
-          const monitorWidth = monitor.size.width / scale;
-          const monitorX = monitor.position.x / scale;
-          const monitorY = monitor.position.y / scale;
-          await win.setPosition(
-            new LogicalPosition(
-              Math.round(monitorX + (monitorWidth - width) / 2 + (config.offsetX ?? 0)),
-              isNotch ? monitorY : monitorY + 8 + (config.offsetY ?? 0)
-            )
-          );
-        }
+        if (!monitor) return;
+        const scale = monitor.scaleFactor || 1;
+        const targetWidth = Math.round(680 * scale);
+        const targetHeight = Math.round(280 * scale);
+        await win.setSize(new PhysicalSize(targetWidth, targetHeight));
+        const offsetX = Math.round((config.offsetX ?? 0) * scale);
+        await win.setPosition(
+          new PhysicalPosition(
+            monitor.position.x + Math.round((monitor.size.width - targetWidth) / 2) + offsetX,
+            monitor.position.y + (isNotch ? 0 : Math.round(8 * scale) + Math.round((config.offsetY ?? 0) * scale))
+          )
+        );
       } catch {
         // Preview/browser and restricted Tauri contexts remain usable.
       }
     };
     void resizeAndCenter();
-  }, [expanded, panelWidth, panelHeight, isNotch, config.offsetX, config.offsetY]);
+  }, [isNotch, config.offsetX, config.offsetY]);
 
   return (
-    <div className={`w-screen h-screen bg-transparent pointer-events-none flex items-start justify-center select-none overflow-hidden ${isNotch ? 'p-7 pt-2' : 'p-7'}`}>
+    <div className="fixed inset-0 flex justify-center items-start bg-transparent pointer-events-none select-none">
       <motion.section
         ref={panelRef}
         aria-label="NOCTY Dynamic Island"
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-        onClick={() => setPinned((value) => !value)}
+        onMouseEnter={() => {
+          if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+          setHovered(true);
+        }}
+        onMouseLeave={() => {
+          closeTimerRef.current = window.setTimeout(() => setHovered(false), closeDelay);
+        }}
+        onClick={(event) => {
+          if ((event.target as HTMLElement).closest('button')) return;
+          setPinned((value) => !value);
+        }}
         animate={{
           width: panelWidth,
           height: panelHeight,
@@ -141,11 +162,24 @@ export function NotchApp() {
             : isNotch ? [0, 0, 24, 24] : [9999, 9999, 9999, 9999],
           x: config.offsetX ?? 0,
         }}
+        style={{ transformOrigin: 'top center' }}
         transition={MORPH_SPRING}
         className={`pointer-events-auto relative overflow-hidden text-white ${panelStyle} ${
           isNotch ? 'rounded-b-[24px]' : 'rounded-full'
         } shadow-[0_12px_32px_rgba(0,0,0,0.38),0_2px_8px_rgba(0,0,0,0.25)]`}
       >
+        {isGlass && (
+          <LiquiGlass
+            material="frost"
+            frost={0.08}
+            refraction={140}
+            dispersion={0.05}
+            radius={isNotch ? 24 : 9999}
+            corner={isNotch ? 'squircle' : 'round'}
+            className="absolute inset-0 pointer-events-none opacity-95"
+            contentClassName="w-full h-full"
+          />
+        )}
         {isGlass && playerState.coverUrl && (
           <img
             src={playerState.coverUrl}
@@ -161,8 +195,8 @@ export function NotchApp() {
         <div className="pointer-events-none absolute inset-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),inset_0_-1px_0_rgba(255,255,255,0.08)]" />
         {isNotch && (
           <>
-            <span aria-hidden="true" className="pointer-events-none absolute -left-3 top-0 w-3 h-3 rounded-br-full bg-white/15" />
-            <span aria-hidden="true" className="pointer-events-none absolute -right-3 top-0 w-3 h-3 rounded-bl-full bg-white/15" />
+            <span aria-hidden="true" className="pointer-events-none absolute -left-3 top-0 w-3 h-3 bg-[radial-gradient(circle_at_bottom_right,transparent_70%,rgba(255,255,255,0.12)_72%)]" />
+            <span aria-hidden="true" className="pointer-events-none absolute -right-3 top-0 w-3 h-3 bg-[radial-gradient(circle_at_bottom_left,transparent_70%,rgba(255,255,255,0.12)_72%)]" />
           </>
         )}
         <AnimatePresence mode="wait" initial={false}>
@@ -195,7 +229,8 @@ export function NotchApp() {
               animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
               exit={{ opacity: 0, scale: 0.92, filter: 'blur(6px)' }}
               transition={CONTENT_TRANSITION}
-              className="relative z-10 w-full h-full pt-3.5 px-5 pb-4 flex flex-col gap-2 overflow-hidden rounded-[28px]"
+              className="relative z-20 w-full h-full pt-3.5 px-5 pb-4 flex flex-col gap-2 overflow-hidden rounded-[28px]"
+              onMouseDown={(event) => event.stopPropagation()}
             >
               <div className="flex justify-center">
                 <div className="relative flex p-0.5 rounded-full bg-white/8">

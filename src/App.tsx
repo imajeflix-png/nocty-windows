@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { emit } from '@tauri-apps/api/event';
 import { BottomPlayerBar } from './components/desktop/BottomPlayerBar';
 import { DesktopImmersionStage } from './components/desktop/DesktopImmersionStage';
 import { MainView } from './components/desktop/MainView';
@@ -253,6 +254,12 @@ export default function App() {
   // Persist Dynamic Island config in localStorage
   useEffect(() => {
     saveStoredDynamicIslandConfig(dynamicIslandConfig);
+    window.dispatchEvent(
+      new CustomEvent('nocty-dynamic-island-updated', { detail: dynamicIslandConfig })
+    );
+    if (isDesktopRuntime()) {
+      void emit('nocty-settings-updated', dynamicIslandConfig).catch(() => {});
+    }
   }, [dynamicIslandConfig]);
 
   // Track main window minimize state (native Tauri event with visibilitychange fallback)
