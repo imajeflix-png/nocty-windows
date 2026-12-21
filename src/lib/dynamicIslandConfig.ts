@@ -1,8 +1,16 @@
 export type DynamicIslandDisplayMode = 'always' | 'playing' | 'minimized';
+export type DynamicIslandStyle = 'liquid_glass_blur' | 'oled_black';
+export type DynamicIslandShapeModel = 'island' | 'notch';
 
 export interface DynamicIslandConfig {
   enabled: boolean;
   displayMode: DynamicIslandDisplayMode;
+  style?: DynamicIslandStyle;
+  shapeModel?: DynamicIslandShapeModel;
+  capsuleMode?: 'capsule' | 'lyrics' | 'minimal';
+  size?: 'small' | 'standard' | 'large';
+  offsetX?: number;
+  offsetY?: number;
 }
 
 export const DYNAMIC_ISLAND_STORAGE_KEY = 'nocty_dynamic_island_settings_v1';
@@ -10,6 +18,12 @@ export const DYNAMIC_ISLAND_STORAGE_KEY = 'nocty_dynamic_island_settings_v1';
 export const DEFAULT_DYNAMIC_ISLAND_CONFIG: DynamicIslandConfig = {
   enabled: true,
   displayMode: 'playing',
+  style: 'liquid_glass_blur',
+  shapeModel: 'island',
+  capsuleMode: 'capsule',
+  size: 'standard',
+  offsetX: 0,
+  offsetY: 0,
 };
 
 export function loadStoredDynamicIslandConfig(): DynamicIslandConfig {
@@ -29,6 +43,14 @@ export function loadStoredDynamicIslandConfig(): DynamicIslandConfig {
     return {
       enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : true,
       displayMode,
+      style: parsed.style === 'oled_black' || parsed.style === 'oled'
+        ? 'oled_black'
+        : 'liquid_glass_blur',
+      shapeModel: parsed.shapeModel === 'notch' ? 'notch' : 'island',
+      capsuleMode: parsed.capsuleMode === 'lyrics' || parsed.capsuleMode === 'minimal' ? parsed.capsuleMode : 'capsule',
+      size: parsed.size === 'small' || parsed.size === 'large' ? parsed.size : 'standard',
+      offsetX: typeof parsed.offsetX === 'number' ? parsed.offsetX : 0,
+      offsetY: typeof parsed.offsetY === 'number' ? parsed.offsetY : 0,
     };
   } catch {
     return DEFAULT_DYNAMIC_ISLAND_CONFIG;

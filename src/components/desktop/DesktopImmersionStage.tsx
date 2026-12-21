@@ -91,6 +91,7 @@ export function DesktopImmersionStage({
   const [mvMatch, setMvMatch] = useState<OfficialMvMatch | null>(null);
   const [mvStatus, setMvStatus] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
   const [iframeLoaded, setIframeLoaded] = useState(false);
+  const [iframeApiReady, setIframeApiReady] = useState(false);
 
   const isMaximized = useIsWindowMaximized();
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
@@ -135,6 +136,7 @@ export function DesktopImmersionStage({
     setMvMatch(null);
     setMvStatus('idle');
     setIframeLoaded(false);
+    setIframeApiReady(false);
   }, [activeTrack?.id]);
 
   useEffect(() => {
@@ -145,6 +147,7 @@ export function DesktopImmersionStage({
     const controller = new AbortController();
     setMvStatus('loading');
     setIframeLoaded(false);
+    setIframeApiReady(false);
     lastIframeTimeRef.current = currentTimeSec;
 
     void findOfficialMvForTrack(activeTrack, {
@@ -174,6 +177,34 @@ export function DesktopImmersionStage({
     // Intentionally re-fetch only when switching to MV tab or changing track
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mediaMode, activeTrack?.id]);
+
+  useEffect(() => {
+    if (mediaMode !== 'mv' || mvStatus !== 'ready') return;
+    const handleYoutubeMessage = (event: MessageEvent) => {
+      if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) return;
+      const raw = typeof event.data === 'string' ? event.data : null;
+      if (!raw) return;
+      try {
+        const payload = JSON.parse(raw) as { event?: string; info?: number };
+        if (payload.event === 'onReady') setIframeApiReady(true);
+        if (payload.event === 'onError' && [101, 150, 2].includes(payload.info ?? -1)) {
+          setMvStatus('unavailable');
+        }
+      } catch {
+        // Ignore unrelated YouTube postMessage payloads.
+      }
+    };
+    window.addEventListener('message', handleYoutubeMessage);
+    return () => window.removeEventListener('message', handleYoutubeMessage);
+  }, [mediaMode, mvStatus]);
+
+  useEffect(() => {
+    if (mediaMode !== 'mv' || mvStatus !== 'ready' || !iframeLoaded || iframeApiReady) return;
+    const timeout = window.setTimeout(() => {
+      setMvStatus('unavailable');
+    }, 12000);
+    return () => window.clearTimeout(timeout);
+  }, [mediaMode, mvStatus, iframeLoaded, iframeApiReady]);
 
   // Keep muted YouTube MV iframe synced with Play/Pause
   useEffect(() => {
@@ -237,7 +268,7 @@ export function DesktopImmersionStage({
       />
 
       {/* Top Controls Bar (pt-11 clears custom Titlebar z-[9999]) */}
-      <header className="relative z-10 pt-11 pb-2 px-6 flex items-center justify-between shrink-0">
+      <header className="relative z-10 pt-14 pb-2 px-6 flex items-center justify-between shrink-0">
         <button
           type="button"
           onClick={onClose}
@@ -279,15 +310,15 @@ export function DesktopImmersionStage({
                   type="button"
                   onClick={() => setMediaMode(tab)}
                   aria-pressed={active}
-                  className={`relative h-7 px-3.5 rounded-full text-[12px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`relative h-7 px-3.5 rounded-full text-[12px] font-medium flex items-center gap-1.5 cursor-pointer ${
                     active ? 'text-white' : 'text-white/55 hover:text-white'
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="immersion-media-switch"
-                      transition={APPLE_SPRING}
-                      className="absolute inset-0 rounded-full bg-white/[0.18]"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }}
+                      className="absolute inset-0 rounded-full bg-white/18 backdrop-blur-md border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_4px_14px_rgba(0,0,0,0.25)]"
                     />
                   )}
                   <span className="relative z-10 flex items-center gap-1.5">
@@ -431,7 +462,8 @@ export function DesktopImmersionStage({
                       ref={iframeRef}
                       src={mvMatch.embedUrl}
                       title={`Official MV ${activeTrack?.title ?? ''}`}
-                      allow="autoplay; encrypted-media; picture-in-picture"
+                      referrerPolicy="strict-origin-when-cross-origin"
+                      allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
                       allowFullScreen
                       onLoad={() => {
                         setIframeLoaded(true);
@@ -441,6 +473,7 @@ export function DesktopImmersionStage({
                           isPlaying ? 'playVideo' : 'pauseVideo'
                         );
                       }}
+                      onError={() => setMvStatus('unavailable')}
                       className="absolute inset-0 w-full h-full border-0 bg-black"
                     />
                     <div
@@ -454,6 +487,28 @@ export function DesktopImmersionStage({
                       <span className="px-2 py-0.5 rounded-full bg-black/55 border border-white/15 text-[10px] text-white/75 shrink-0">
                         Audio Utama · Mute
                       </span>
+                    </div>
+                  </>
+                ) : mvStatus === 'unavailable' && mvMatch ? (
+                  <>
+                    {activeTrack?.coverUrl && (
+                      <img src={activeTrack.coverUrl} alt={activeTrack.title} referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover" />
+                    )}
+                    <div className="absolute inset-0 bg-black/38" />
+                    <div className="relative z-10 m-auto flex flex-col items-center gap-3 text-center px-6">
+                      <span className="px-2.5 py-1 rounded-full border border-white/20 bg-black/55 text-[10px] text-white/85 backdrop-blur-md">
+                        MV dibatasi embed
+                      </span>
+                      <motion.button
+                        type="button"
+                        whileHover={{ scale: 1.06 }}
+                        whileTap={{ scale: 0.92 }}
+                        transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+                        onClick={() => window.open(`https://www.youtube.com/watch?v=${mvMatch.videoId}`, '_blank', 'noopener,noreferrer')}
+                        className="h-9 px-4 rounded-full bg-white/15 backdrop-blur-md border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_4px_14px_rgba(0,0,0,0.25)] text-[12px] font-medium text-white"
+                      >
+                        Buka di YouTube
+                      </motion.button>
                     </div>
                   </>
                 ) : (
@@ -611,7 +666,13 @@ export function DesktopImmersionStage({
         <div
           ref={lyricsScrollRef}
           aria-label="Lirik tersinkronisasi"
-          className="h-[64vh] overflow-y-auto px-4 py-20 no-scrollbar space-y-5"
+          className="h-[64vh] overflow-y-auto overflow-x-hidden px-4 py-20 no-scrollbar space-y-5"
+          style={{
+            maskImage:
+              'linear-gradient(to bottom, transparent 0%, black 18%, black 82%, transparent 100%)',
+            WebkitMaskImage:
+              'linear-gradient(to bottom, transparent 0%, black 18%, black 82%, transparent 100%)',
+          }}
         >
           {isLyricsLoading ? (
             <div className="h-full flex flex-col items-center justify-center gap-2.5 text-white/55 text-[14px]">
@@ -639,15 +700,44 @@ export function DesktopImmersionStage({
                   ref={isActive ? activeLineRef : undefined}
                   type="button"
                   onClick={() => handleSeekToLyricWithMvSync(line)}
-                  animate={
-                    isActive
-                      ? { opacity: 1, filter: 'blur(0px)', scale: 1.05 }
-                      : { opacity: 0.4, filter: 'blur(0.5px)', scale: 1 }
-                  }
-                  transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                  className={`block w-full text-left origin-left text-[26px] leading-snug tracking-tight text-white cursor-pointer hover:opacity-90 ${
-                    isActive ? 'font-bold' : 'font-semibold'
+                  animate={{
+                    opacity:
+                      activeLyricIndex < 0
+                        ? 0.16
+                        : Math.abs(idx - activeLyricIndex) === 0
+                          ? 1
+                          : Math.abs(idx - activeLyricIndex) === 1
+                            ? 0.62
+                            : Math.abs(idx - activeLyricIndex) === 2
+                              ? 0.36
+                              : 0.16,
+                    filter:
+                      activeLyricIndex < 0
+                        ? 'blur(3.2px)'
+                        : Math.abs(idx - activeLyricIndex) === 0
+                          ? 'blur(0px)'
+                          : Math.abs(idx - activeLyricIndex) === 1
+                            ? 'blur(0.6px)'
+                            : Math.abs(idx - activeLyricIndex) === 2
+                              ? 'blur(1.8px)'
+                              : 'blur(3.2px)',
+                    scale:
+                      activeLyricIndex < 0
+                        ? 0.88
+                        : Math.abs(idx - activeLyricIndex) === 0
+                          ? 1
+                          : Math.abs(idx - activeLyricIndex) === 1
+                            ? 0.96
+                            : Math.abs(idx - activeLyricIndex) === 2
+                              ? 0.92
+                              : 0.88,
+                    textShadow: isActive ? '0 0 18px rgba(255,255,255,0.32)' : '0 0 0 rgba(255,255,255,0)',
+                  }}
+                  transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+                  className={`block w-full text-left origin-left text-[26px] leading-snug tracking-tight text-white cursor-pointer ${
+                    isActive ? 'font-semibold' : 'font-medium'
                   }`}
+                  style={{ transformOrigin: 'left center' }}
                 >
                   {line.text}
                 </motion.button>

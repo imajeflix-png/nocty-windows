@@ -651,14 +651,39 @@ export default function App() {
   const handleStartRadioFromActive = useCallback(async () => {
     const seedTrack = player.activeTrack ?? topTracks[0];
     if (!seedTrack) return;
+    const relatedArtists: Record<string, string[]> = {
+      tulus: ['Hindia', 'Nadin Amizah', 'Bernadya', 'Kahitna'],
+      hindia: ['Tulus', 'Nadin Amizah', 'Raisa', 'Yura Yunita'],
+      'nadin amizah': ['Hindia', 'Tulus', 'Bernadya', 'Yura Yunita'],
+      bernadya: ['Nadin Amizah', 'Hindia', 'Tulus', 'Yura Yunita'],
+      kahitna: ['Tulus', 'Raisa', 'Yura Yunita', 'Nadin Amizah'],
+    };
+    const seedArtistKey = seedTrack.artist.toLowerCase();
+    const similarArtists =
+      relatedArtists[seedArtistKey] ??
+      relatedArtists[Object.keys(relatedArtists).find((key) => seedArtistKey.includes(key)) ?? ''] ??
+      [seedTrack.artist];
+    const vibe = seedTrack.genre?.trim() || 'pop indie Indonesia';
+    const radioSearchQueries = [
+      `lagu mirip ${seedTrack.artist} ${vibe}`,
+      ...similarArtists.slice(0, 3).map((artist) => `${artist} ${vibe}`),
+    ];
     let pool = allCatalog;
     try {
-      const related = await searchCatalog(`${seedTrack.artist} ${seedTrack.genre ?? ''}`.trim(), {
-        limit: 12,
-      });
+      const batches = await Promise.all(
+        radioSearchQueries.map((query) => searchCatalog(query, { limit: 10 }).catch(() => []))
+      );
+      const related = batches.flat();
       if (related.length > 0) {
-        const seen = new Set(pool.map((t) => t.id));
-        pool = [...pool, ...related.filter((t) => !seen.has(t.id))];
+        const seen = new Set(pool.map((track) => track.id));
+        pool = [
+          ...pool,
+          ...related.filter((track) => {
+            if (seen.has(track.id)) return false;
+            seen.add(track.id);
+            return true;
+          }),
+        ];
       }
     } catch {
       // Fall back to already loaded catalog
@@ -777,7 +802,7 @@ export default function App() {
     }
     autoQueueInFlightRef.current = track.id;
 
-    void searchCatalog(`${track.artist} ${track.genre ?? ''}`.trim(), { limit: 10 })
+    void searchCatalog(`lagu mirip ${track.artist} ${track.genre?.trim() || 'pop indie Indonesia'}`, { limit: 10 })
       .then((related) => {
         const filtered = related.filter((t) => t.id !== track.id).slice(0, 8);
         if (filtered.length > 0) {
@@ -1028,6 +1053,10 @@ export default function App() {
             onChange={setGlassConfig}
             onDynamicIslandChange={setDynamicIslandConfig}
             onClose={() => setSettingsTab(null)}
+            accountName={authState.profile?.display_name || authState.profile?.username}
+            accountMode={authState.mode}
+            onOpenAccount={() => setTwinModalTab('account')}
+            onOpenSync={() => setTwinModalTab('sync')}
           />
         )}
       </AnimatePresence>

@@ -7,6 +7,59 @@ const STRICT_BLACKLIST_REGEX =
   /\b(?:karaoke|minus\s+one|instrumental|sped\s+up|slowed|reverb|nightcore|8d\s+audio|remix|ai\s+cover|lagu\s+anak|nursery\s+rhyme|parody|reaction|podcast|tutorial|live\s+concert)\b/i;
 
 const KOPLO_REGEX = /\bkoplo\b/i;
+const NEGATIVE_QUERY_TERMS_REGEX =
+  /\b(?:dangdut|koplo|remix|jedag\s*jedug|karaoke|cover|sped\s+up|slowed|full\s+album)\b/i;
+
+function normalizeKey(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function trackIdentity(track: Track): string {
+  return `${normalizeKey(track.artist)}::${normalizeKey(normalizeTitle(track.title))}`;
+}
+
+export function dedupeRadioTracks(tracks: readonly Track[], seedTrack?: Track): Track[] {
+  const seenIds = new Set<string>();
+  const seenVideos = new Set<string>();
+  const seenTitles = new Set<string>();
+  const seenIdentities = new Set<string>();
+  const result: Track[] = [];
+  let previousArtist = '';
+
+  if (seedTrack) {
+    seenIds.add(seedTrack.id);
+    if (seedTrack.videoId) seenVideos.add(seedTrack.videoId);
+    seenIdentities.add(trackIdentity(seedTrack));
+    seenTitles.add(normalizeKey(normalizeTitle(seedTrack.title)));
+  }
+
+  for (const track of tracks) {
+    const artistKey = normalizeKey(normalizeArtist(track.artist));
+    const titleKey = normalizeKey(normalizeTitle(track.title));
+    const identity = trackIdentity(track);
+    const searchable = `${track.title} ${track.artist} ${track.genre ?? ''}`;
+    if (NEGATIVE_QUERY_TERMS_REGEX.test(searchable) && !NEGATIVE_QUERY_TERMS_REGEX.test(`${seedTrack?.title ?? ''} ${seedTrack?.artist ?? ''} ${seedTrack?.genre ?? ''}`)) {
+      continue;
+    }
+    if (seenIds.has(track.id) || seenIdentities.has(identity)) continue;
+    if (track.videoId && seenVideos.has(track.videoId)) continue;
+    if (seenTitles.has(titleKey)) continue;
+    if (artistKey && artistKey === previousArtist) continue;
+    seenIds.add(track.id);
+    if (track.videoId) seenVideos.add(track.videoId);
+    seenIdentities.add(identity);
+    seenTitles.add(titleKey);
+    result.push(track);
+    previousArtist = artistKey;
+  }
+  return result;
+}
 
 export const MIN_RADIO_DURATION_SEC = 80; // 1:20
 export const MAX_RADIO_DURATION_SEC = 480; // 8:00
@@ -273,8 +326,11 @@ export class MoodRadioEngine {
     const cooldown = options.artistCooldown ?? this.artistCooldown;
     const excluded = options.excludeTrackIds ?? new Set<string>();
 
-    const eligible = filterRadioCandidates(catalog, seed).filter(
-      (t) => !excluded.has(t.id) && t.id !== seed.trackId
+    const eligible = dedupeRadioTracks(
+      filterRadioCandidates(catalog, seed).filter(
+        (t) => !excluded.has(t.id) && t.id !== seed.trackId
+      ),
+      catalog.find((t) => t.id === seed.trackId)
     );
 
     const safePool: Array<{ track: Track; score: number }> = [];

@@ -1,29 +1,11 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { LiquiGlass } from '@liqui-design/glass';
-import {
-  Moon,
-  PictureInPicture2,
-  RotateCcw,
-  SlidersHorizontal,
-  Sparkles,
-  Sun,
-  X,
-} from 'lucide-react';
-import type {
-  DynamicIslandConfig,
-  DynamicIslandDisplayMode,
-} from '../../lib/dynamicIslandConfig';
-import {
-  DEFAULT_GLASS_CONFIG,
-  MATERIAL_PRESETS,
-  type GlassConfig,
-  type MaterialStyle,
-  type ThemeMode,
-} from '../../lib/glassConfig';
-import { APPLE_SPRING } from '../common/MotionPrimitives';
+import { FolderOpen, RefreshCw, Trash2, X } from 'lucide-react';
+import type { DynamicIslandConfig, DynamicIslandDisplayMode } from '../../lib/dynamicIslandConfig';
+import { DEFAULT_GLASS_CONFIG, type GlassConfig } from '../../lib/glassConfig';
 
-export type SettingsModalTab = 'dynamic-island' | 'appearance';
+export type SettingsModalTab = 'general' | 'audio' | 'appearance' | 'dynamic-island' | 'storage';
 
 interface AppearanceSettingsModalProps {
   initialTab?: SettingsModalTab;
@@ -32,417 +14,150 @@ interface AppearanceSettingsModalProps {
   onChange: (next: GlassConfig) => void;
   onDynamicIslandChange: (next: DynamicIslandConfig) => void;
   onClose: () => void;
+  accountName?: string;
+  accountMode?: string;
+  onOpenAccount?: () => void;
+  onOpenSync?: () => void;
 }
 
-const DISPLAY_MODE_OPTIONS: Array<{
-  value: DynamicIslandDisplayMode;
-  label: string;
-  description: string;
-}> = [
-  {
-    value: 'always',
-    label: 'Selalu Tampil',
-    description: 'Overlay tipis selalu berada di atas tengah layar desktop.',
-  },
-  {
-    value: 'playing',
-    label: 'Saat Lagu Diputar',
-    description: 'Tampil otomatis ketika musik diputar atau jendela di-minimize.',
-  },
-  {
-    value: 'minimized',
-    label: 'Hanya Saat Di-minimize',
-    description: 'Muncul hanya saat jendela utama NOCTY diperkecil ke taskbar.',
-  },
+const TABS: Array<{ id: SettingsModalTab; label: string }> = [
+  { id: 'general', label: 'Umum & Akun' },
+  { id: 'audio', label: 'Audio & Pemutaran' },
+  { id: 'appearance', label: 'Tampilan & Performa' },
+  { id: 'dynamic-island', label: 'Dynamic Island' },
+  { id: 'storage', label: 'Penyimpanan & Tentang' },
 ];
 
+const PREF_KEY = 'nocty_android_v157_preferences';
+
+function loadPrefs(): Record<string, unknown> {
+  try { return JSON.parse(localStorage.getItem(PREF_KEY) || '{}') as Record<string, unknown>; } catch { return {}; }
+}
+
 export function AppearanceSettingsModal({
-  initialTab = 'appearance',
+  initialTab = 'general',
   config,
   dynamicIslandConfig,
   onChange,
   onDynamicIslandChange,
   onClose,
+  accountName,
+  accountMode,
+  onOpenAccount,
+  onOpenSync,
 }: AppearanceSettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsModalTab>(initialTab);
+  const [prefs, setPrefs] = useState<Record<string, unknown>>(loadPrefs);
+  const update = (key: string, value: unknown) => setPrefs((prev) => {
+    const next = { ...prev, [key]: value };
+    localStorage.setItem(PREF_KEY, JSON.stringify(next));
+    return next;
+  });
+  const bool = (key: string, fallback = true) => typeof prefs[key] === 'boolean' ? prefs[key] as boolean : fallback;
+  const str = (key: string, fallback: string) => typeof prefs[key] === 'string' ? prefs[key] as string : fallback;
 
+  useEffect(() => setActiveTab(initialTab), [initialTab]);
   useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab]);
-
-  useEffect(() => {
-    const onKeyDown = (evt: KeyboardEvent) => {
-      if (evt.key === 'Escape') {
-        onClose();
-      }
-    };
+    const onKeyDown = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  const setTheme = (theme: ThemeMode) => {
-    onChange({ ...config, theme });
+  const Toggle = ({ label, pref, fallback = true }: { label: string; pref: string; fallback?: boolean }) => (
+    <div className="flex items-center justify-between gap-3 py-2">
+      <span className="text-[12px] text-white/80">{label}</span>
+      <motion.button type="button" role="switch" aria-checked={bool(pref, fallback)} onClick={() => update(pref, !bool(pref, fallback))} className={`relative w-11 h-6 rounded-full shrink-0 ${bool(pref, fallback) ? 'bg-sky-400/70' : 'bg-white/15'}`}>
+        <motion.span layout animate={{ x: bool(pref, fallback) ? 20 : 0 }} transition={{ type: 'spring', stiffness: 500, damping: 30 }} whileTap={{ scaleX: 1.22, scaleY: 1.12 }} className="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-white/15 backdrop-blur-md border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]" />
+      </motion.button>
+    </div>
+  );
+
+  const Segmented = ({ options, pref, fallback }: { options: string[]; pref: string; fallback: string }) => (
+    <div className="relative flex p-1 rounded-full bg-white/[0.07] border border-white/10 overflow-x-auto">
+      {options.map((option) => {
+        const active = str(pref, fallback) === option;
+        return (
+          <button key={option} type="button" onClick={() => update(pref, option)} className="relative flex-1 min-w-max h-8 px-3 rounded-full text-[11px] text-white/70">
+            {active && <motion.span layoutId={`seg-${pref}`} transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }} className="absolute inset-0 rounded-full bg-white/18 backdrop-blur-md border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_4px_14px_rgba(0,0,0,0.25)]" />}
+            <span className="relative z-10">{option}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const Slider = ({ label, pref, min, max, fallback, suffix = '' }: { label: string; pref: string; min: number; max: number; fallback: number; suffix?: string }) => {
+    const raw = prefs[pref]; const value = typeof raw === 'number' ? raw : fallback;
+    return (
+      <label className="block py-2">
+        <div className="flex justify-between text-[12px] text-white/75"><span>{label}</span><span>{value}{suffix}</span></div>
+        <motion.div whileTap={{ scale: 1.015 }}><input type="range" min={min} max={max} value={value} onChange={(e) => update(pref, Number(e.target.value))} className="nocty-flat-range w-full mt-2" /></motion.div>
+      </label>
+    );
   };
 
-  const setMaterial = (material: MaterialStyle) => {
-    const preset = MATERIAL_PRESETS[material];
-    onChange({
-      ...config,
-      material,
-      bgOpacity: preset.bgOpacity,
-      blurPx: preset.blurPx,
-    });
-  };
+  const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
+    <section className="rounded-2xl border border-white/10 bg-white/[0.045] p-4 space-y-2"><h3 className="text-[13px] font-semibold text-white">{title}</h3>{children}</section>
+  );
+
+  const effects = ['Haze Liquid Glass', 'Refraksi Lensa Kaca', 'Blur Lirik Sinkron', 'Sampul Album Bergerak', 'Morph Dynamic Island', 'Layar 120Hz ProMotion', 'Spektrum Audio Real-Time', 'Partikel Cahaya Studio', 'Transisi Visual Automix'];
+  const effectDefaults = [true, true, true, false, true, true, false, false, true];
+  const effectValues = effects.map((_, i) => typeof prefs[`effect-${i}`] === 'boolean' ? prefs[`effect-${i}`] as boolean : effectDefaults[i]);
 
   return (
-    <motion.div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Pengaturan NOCTY"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      onClick={onClose}
-      className="fixed inset-0 z-[60] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4 pt-12"
-    >
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 12 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.96, y: 8 }}
-        transition={APPLE_SPRING}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[440px]"
-      >
-        <LiquiGlass
-          material="frost"
-          frost={0.14}
-          corner="round"
-          radius={26}
-          dispersion={0}
-          className="rounded-[26px] border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.32),0_18px_50px_rgba(0,0,0,0.55)]"
-          contentClassName="p-5 text-slate-900 dark:text-white space-y-5"
-        >
-        {/* Header */}
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-[16px] font-semibold tracking-tight">Pengaturan</h2>
-            <p className="text-[12px] text-slate-900/55 dark:text-white/55">
-              Atur Dynamic Island overlay dan tampilan kaca desktop.
-            </p>
+    <motion.div role="dialog" aria-modal="true" aria-label="Pengaturan NOCTY" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="fixed inset-0 z-[60] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4 pt-12">
+      <motion.div initial={{ opacity: 0, scale: 0.96, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96, y: 8 }} transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }} onClick={(e) => e.stopPropagation()} className="w-full max-w-[760px] max-h-[82vh]">
+        <LiquiGlass material="frost" frost={0.08} corner="round" radius={26} dispersion={0.05} className="rounded-[26px] border border-white/30 shadow-[inset_0_1px_1px_rgba(255,255,255,0.55),0_20px_50px_rgba(0,0,0,0.45)]" contentClassName="p-5 text-white">
+          <div className="flex items-center justify-between gap-3">
+            <div><h2 className="text-[16px] font-semibold">Pengaturan</h2><p className="text-[11px] text-white/55">NOCTY Desktop v1.5.7 • Liquid Glass</p></div>
+            <LiquiGlass material="frost" frost={0.08} corner="round" radius={9999} className="w-8 h-8 rounded-full border border-white/30"><button type="button" onClick={onClose} aria-label="Tutup pengaturan" className="w-full h-full flex items-center justify-center"><X className="w-4 h-4" /></button></LiquiGlass>
           </div>
-          <LiquiGlass
-            material="frost"
-            frost={0.12}
-            corner="round"
-            radius={9999}
-            dispersion={0}
-            className="w-8 h-8 shrink-0 rounded-full border border-white/20"
-            contentClassName="w-full h-full flex items-center justify-center"
-          >
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Tutup pengaturan"
-              className="w-full h-full rounded-full flex items-center justify-center text-slate-900/70 dark:text-white/75 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </LiquiGlass>
-        </div>
-
-        {/* Segmented Tabs */}
-        <div
-          role="tablist"
-          aria-label="Kategori Pengaturan"
-          className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-900/6 dark:bg-white/[0.06] border border-slate-900/8 dark:border-white/[0.08]"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'dynamic-island'}
-            onClick={() => setActiveTab('dynamic-island')}
-            className={`h-9 rounded-xl px-3 flex items-center justify-center gap-1.5 text-[12px] font-medium transition-colors cursor-pointer ${
-              activeTab === 'dynamic-island'
-                ? 'bg-slate-900 text-white dark:bg-white dark:text-black shadow-sm'
-                : 'text-slate-900/65 hover:text-slate-900 dark:text-white/65 dark:hover:text-white'
-            }`}
-          >
-            <PictureInPicture2 className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Dynamic Island</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'appearance'}
-            onClick={() => setActiveTab('appearance')}
-            className={`h-9 rounded-xl px-3 flex items-center justify-center gap-1.5 text-[12px] font-medium transition-colors cursor-pointer ${
-              activeTab === 'appearance'
-                ? 'bg-slate-900 text-white dark:bg-white dark:text-black shadow-sm'
-                : 'text-slate-900/65 hover:text-slate-900 dark:text-white/65 dark:hover:text-white'
-            }`}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Tampilan Kaca</span>
-          </button>
-        </div>
-
-        {activeTab === 'dynamic-island' ? (
-          <div className="space-y-4">
-            {/* Master Toggle */}
-            <div className="p-3.5 rounded-2xl bg-slate-900/5 dark:bg-white/[0.05] border border-slate-900/8 dark:border-white/[0.08] flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-[13px] font-semibold">Aktifkan Dynamic Island</div>
-                <div className="text-[11px] text-slate-900/55 dark:text-white/55 mt-0.5">
-                  Pill kontrol lagu mengambang di atas tengah layar.
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={dynamicIslandConfig.enabled}
-                aria-label="Aktifkan Dynamic Island"
-                onClick={() =>
-                  onDynamicIslandChange({
-                    ...dynamicIslandConfig,
-                    enabled: !dynamicIslandConfig.enabled,
-                  })
-                }
-                className={`relative w-11 h-6 rounded-full transition-colors shrink-0 cursor-pointer ${
-                  dynamicIslandConfig.enabled
-                    ? 'bg-slate-900 dark:bg-white'
-                    : 'bg-slate-900/20 dark:bg-white/[0.18]'
-                }`}
-              >
-                <motion.span
-                  className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform ${
-                    dynamicIslandConfig.enabled
-                      ? 'translate-x-5 bg-white dark:bg-black'
-                      : 'translate-x-0 bg-white dark:bg-white/75'
-                  }`}
-                  whileTap={{ scale: 1.16 }}
-                  transition={APPLE_SPRING}
-                />
+          <div role="tablist" className="relative grid grid-cols-5 gap-1 p-1 mt-4 rounded-2xl bg-white/[0.06] border border-white/10">
+            {TABS.map((tab) => (
+              <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} className="relative h-9 px-1 rounded-xl text-[10px] text-white/65">
+                {activeTab === tab.id && <motion.span layoutId="settings-category-pill" transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }} className="absolute inset-0 rounded-xl bg-white/18 backdrop-blur-md border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_4px_14px_rgba(0,0,0,0.25)]" />}
+                <span className="relative z-10">{tab.label}</span>
               </button>
-            </div>
-
-            {/* Display Mode Selector */}
-            <div className="space-y-2">
-              <div className="text-[12px] font-medium text-slate-900/65 dark:text-white/65">
-                Mode Tampil
-              </div>
-              <div className="space-y-1.5">
-                {DISPLAY_MODE_OPTIONS.map((option) => {
-                  const selected = dynamicIslandConfig.displayMode === option.value;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      disabled={!dynamicIslandConfig.enabled}
-                      aria-pressed={selected}
-                      onClick={() =>
-                        onDynamicIslandChange({
-                          ...dynamicIslandConfig,
-                          displayMode: option.value,
-                        })
-                      }
-                      className={`w-full p-3 rounded-2xl border text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                        selected
-                          ? 'bg-slate-900/10 border-slate-900/30 dark:bg-white/[0.12] dark:border-white/[0.28]'
-                          : 'bg-slate-900/4 border-slate-900/8 hover:bg-slate-900/8 dark:bg-white/[0.04] dark:border-white/[0.08] dark:hover:bg-white/[0.08]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[13px] font-medium">{option.label}</span>
-                        <span
-                          aria-hidden="true"
-                          className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                            selected
-                              ? 'border-slate-900 dark:border-white'
-                              : 'border-slate-900/25 dark:border-white/25'
-                          }`}
-                        >
-                          {selected && (
-                            <span className="w-2 h-2 rounded-full bg-slate-900 dark:bg-white" />
-                          )}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-900/50 dark:text-white/50 mt-0.5">
-                        {option.description}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            ))}
           </div>
-        ) : (
-          <div className="space-y-5">
-            {/* Tema Warna: Dark / Light */}
-            <div className="space-y-2">
-              <div className="text-[12px] font-medium text-slate-900/65 dark:text-white/65">
-                Tema Warna
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setTheme('dark')}
-                  aria-pressed={config.theme === 'dark'}
-                  className={`h-10 rounded-2xl border px-3 flex items-center justify-center gap-2 text-[13px] font-medium transition-colors cursor-pointer ${
-                    config.theme === 'dark'
-                      ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-black dark:border-white'
-                      : 'bg-slate-900/5 dark:bg-white/[0.05] border-slate-900/10 dark:border-white/[0.1] text-slate-900/75 dark:text-white/75'
-                  }`}
-                >
-                  <Moon className="w-4 h-4" aria-hidden="true" />
-                  <span>Dark</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTheme('light')}
-                  aria-pressed={config.theme === 'light'}
-                  className={`h-10 rounded-2xl border px-3 flex items-center justify-center gap-2 text-[13px] font-medium transition-colors cursor-pointer ${
-                    config.theme === 'light'
-                      ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-black dark:border-white'
-                      : 'bg-slate-900/5 dark:bg-white/[0.05] border-slate-900/10 dark:border-white/[0.1] text-slate-900/75 dark:text-white/75'
-                  }`}
-                >
-                  <Sun className="w-4 h-4" aria-hidden="true" />
-                  <span>Light</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Gaya Material: Kaca / Liquid */}
-            <div className="space-y-2">
-              <div className="text-[12px] font-medium text-slate-900/65 dark:text-white/65">
-                Gaya Material
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setMaterial('kaca')}
-                  aria-pressed={config.material === 'kaca'}
-                  className={`h-10 rounded-2xl border px-3 flex items-center justify-center gap-2 text-[13px] font-medium transition-colors cursor-pointer ${
-                    config.material === 'kaca'
-                      ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-black dark:border-white'
-                      : 'bg-slate-900/5 dark:bg-white/[0.05] border-slate-900/10 dark:border-white/[0.1] text-slate-900/75 dark:text-white/75'
-                  }`}
-                >
-                  <span>Kaca</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMaterial('liquid')}
-                  aria-pressed={config.material === 'liquid'}
-                  className={`h-10 rounded-2xl border px-3 flex items-center justify-center gap-2 text-[13px] font-medium transition-colors cursor-pointer ${
-                    config.material === 'liquid'
-                      ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-black dark:border-white'
-                      : 'bg-slate-900/5 dark:bg-white/[0.05] border-slate-900/10 dark:border-white/[0.1] text-slate-900/75 dark:text-white/75'
-                  }`}
-                >
-                  <Sparkles className="w-4 h-4" aria-hidden="true" />
-                  <span>Liquid</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Sliders: Transparansi, Blur, Pendar/Glow */}
-            <div className="space-y-4 pt-1">
-              <label className="block space-y-1.5">
-                <div className="flex items-center justify-between text-[12px]">
-                  <span className="font-medium text-slate-900/75 dark:text-white/75">
-                    Transparansi
-                  </span>
-                  <span className="tabular-nums text-slate-900/55 dark:text-white/55">
-                    {Math.round(config.bgOpacity * 100)}%
-                  </span>
-                </div>
-                <motion.div whileTap={{ scale: 1.025 }} transition={APPLE_SPRING}>
-                  <input
-                    type="range"
-                    aria-label="Transparansi kaca"
-                    min={25}
-                    max={90}
-                    step={1}
-                    value={Math.round(config.bgOpacity * 100)}
-                    onChange={(e) =>
-                      onChange({ ...config, bgOpacity: Number(e.target.value) / 100 })
-                    }
-                    className="w-full accent-slate-900 dark:accent-white cursor-pointer"
-                  />
-                </motion.div>
-              </label>
-
-              <label className="block space-y-1.5">
-                <div className="flex items-center justify-between text-[12px]">
-                  <span className="font-medium text-slate-900/75 dark:text-white/75">Blur</span>
-                  <span className="tabular-nums text-slate-900/55 dark:text-white/55">
-                    {Math.round(config.blurPx)} px
-                  </span>
-                </div>
-                <motion.div whileTap={{ scale: 1.025 }} transition={APPLE_SPRING}>
-                  <input
-                    type="range"
-                    aria-label="Tingkat blur kaca"
-                    min={12}
-                    max={64}
-                    step={1}
-                    value={Math.round(config.blurPx)}
-                    onChange={(e) => onChange({ ...config, blurPx: Number(e.target.value) })}
-                    className="w-full accent-slate-900 dark:accent-white cursor-pointer"
-                  />
-                </motion.div>
-              </label>
-
-              <label className="block space-y-1.5">
-                <div className="flex items-center justify-between text-[12px]">
-                  <span className="font-medium text-slate-900/75 dark:text-white/75">
-                    Pendar / Glow
-                  </span>
-                  <span className="tabular-nums text-slate-900/55 dark:text-white/55">
-                    {Math.round(config.glowOpacity * 100)}%
-                  </span>
-                </div>
-                <motion.div whileTap={{ scale: 1.025 }} transition={APPLE_SPRING}>
-                  <input
-                    type="range"
-                    aria-label="Pendar dan glow kaca"
-                    min={0}
-                    max={45}
-                    step={1}
-                    value={Math.round(config.glowOpacity * 100)}
-                    onChange={(e) =>
-                      onChange({ ...config, glowOpacity: Number(e.target.value) / 100 })
-                    }
-                    className="w-full accent-slate-900 dark:accent-white cursor-pointer"
-                  />
-                </motion.div>
-              </label>
-            </div>
-
-            {/* Footer Accent Info & Reset */}
-            <div className="pt-2 border-t border-slate-900/10 dark:border-white/[0.08] flex items-center justify-between">
-              <div className="flex items-center gap-2 text-[12px] text-slate-900/60 dark:text-white/60">
-                <span
-                  className="w-3.5 h-3.5 rounded-full border border-white/25"
-                  style={{ backgroundColor: config.accentColor }}
-                />
-                <span>Aksen Adaptif Cover</span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  onChange({ ...DEFAULT_GLASS_CONFIG, accentColor: config.accentColor })
-                }
-                className="h-8 px-3 rounded-full bg-slate-900/8 dark:bg-white/[0.08] hover:bg-slate-900/14 dark:hover:bg-white/[0.14] text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Reset</span>
-              </button>
-            </div>
+          <div className="mt-4 max-h-[58vh] overflow-y-auto pr-1 space-y-3">
+            {activeTab === 'general' && (
+              <>
+                <Section title="Akun & Koneksi"><div className="text-[12px] text-white/75">{accountName ? `@${accountName}` : '@username'} • {accountMode === 'supabase' ? 'Tersinkron Supabase' : 'Mode Tamu'}</div><div className="flex gap-2 mt-2"><motion.button whileTap={{ scale: 0.95 }} onClick={onOpenAccount} className="h-8 px-3 rounded-full bg-white/10 border border-white/20 text-[11px]">Akun / Sync</motion.button><motion.button whileTap={{ scale: 0.95 }} onClick={onOpenSync} className="h-8 px-3 rounded-full bg-white/10 border border-white/20 text-[11px]">Spotify & YouTube Music</motion.button></div></Section>
+                <Section title="Privasi & Status Dengar"><Toggle label="Tampilkan status Now Playing ke teman" pref="privacy-now" /><Toggle label="Ruang Nocty Twin publik secara default" pref="privacy-twin" /><Toggle label="Mode Nocty Snitch (Cepuin Selera di DM/Twin)" pref="privacy-snitch" /><Toggle label="Profil Sosial Publik (Bisa Dicari via @Username)" pref="privacy-profile" /></Section>
+                <Section title="Bahasa"><Segmented options={['Bahasa Indonesia', 'English']} pref="language" fallback="Bahasa Indonesia" /></Section>
+              </>
+            )}
+            {activeTab === 'audio' && (
+              <>
+                <Section title="Mode Transisi"><Segmented options={['Mati', 'Gapless', 'Crossfade', 'Automix', 'Echo Out']} pref="transition-mode" fallback="Automix" /><Slider label="Crossfade Transisi" pref="crossfade" min={1} max={12} fallback={3} suffix="s" /><Segmented options={['Standar (128 kbps)', 'Tinggi (160 kbps)', 'Hi-Fi / Lossless']} pref="stream-quality" fallback="Hi-Fi / Lossless" /></Section>
+                <Section title="Toggle Playback"><Toggle label="Gapless Playback" pref="gapless" /><Toggle label="Volume Normalization" pref="normalization" /><Toggle label="Pitch Lock (Nada Tetap)" pref="pitch-lock" /></Section>
+                <Section title="Saat Jendela Ditutup"><Segmented options={['Minimize ke Tray (Lanjut Putar)', 'Hentikan & Keluar']} pref="close-action" fallback="Minimize ke Tray (Lanjut Putar)" /></Section>
+                <Section title="NOCTY Radio"><Toggle label="NOCTY Radio" pref="nocty-radio" /><Segmented options={['Cowok', 'Cewek']} pref="radio-voice" fallback="Cowok" /><motion.button whileTap={{ scale: 0.95 }} className="h-8 px-3 rounded-full bg-white/10 border border-white/20 text-[11px]">Tes Suara</motion.button></Section>
+              </>
+            )}
+            {activeTab === 'appearance' && (
+              <>
+                <Section title="Tema Tampilan"><Segmented options={['Ikuti Sistem', 'Dark Liquid Glass', 'Light Mode']} pref="theme-mode" fallback="Dark Liquid Glass" /></Section>
+                <Section title="Intensitas Kaca & Blur"><Slider label="Intensitas" pref="glass-intensity" min={40} max={150} fallback={100} suffix="%" /><Segmented options={['Ultra Liquid (1.35)', 'Balanced 60 FPS (1.0)', 'Hemat Daya (0.45)']} pref="glass-calibrator" fallback="Balanced 60 FPS (1.0)" /><Toggle label="Animasi Maskot Critters" pref="critters" /></Section>
+                <Section title="Latar Belakang Profil"><Segmented options={['Cover Lagu', 'MV Artis', 'Upload Foto', 'Upload Video', 'Gradiasi Bergerak']} pref="profile-bg" fallback="Cover Lagu" /></Section>
+                <Section title="Performa & Kaca Cair"><Segmented options={['Otomatis', 'Hemat Daya (0/9)', 'Seimbang (6/9)', 'Ultra Liquid (9/9)', 'Kustom']} pref="perf-preset" fallback="Seimbang (6/9)" /><div className="grid grid-cols-3 gap-2 mt-2">{effects.map((effect, i) => <motion.button key={effect} type="button" whileTap={{ scale: 0.94 }} onClick={() => update(`effect-${i}`, !effectValues[i])} className={`h-12 px-2 rounded-xl border text-[9px] ${effectValues[i] ? 'bg-sky-400/20 border-sky-300/45' : 'bg-white/[0.04] border-white/10'}`}>{effect}</motion.button>)}</div></Section>
+              </>
+            )}
+            {activeTab === 'dynamic-island' && (
+              <>
+                <Section title="Dynamic Island Desktop"><Toggle label="Dynamic Island Desktop" pref="di-enabled" fallback={dynamicIslandConfig.enabled} /><Segmented options={['Selalu Tampil', 'Hanya Saat Di-minimize']} pref="di-mode" fallback={dynamicIslandConfig.displayMode === 'minimized' ? 'Hanya Saat Di-minimize' : 'Selalu Tampil'} /></Section>
+                <Section title="Model & Material"><Segmented options={['Pulau', 'Poni']} pref="di-shape" fallback="Pulau" /><Segmented options={['Liquid Glass', 'OLED Black']} pref="di-style" fallback="Liquid Glass" /><Segmented options={['Capsule', 'Mini Lirik', 'Minimal']} pref="di-capsule" fallback="Capsule" /><Segmented options={['Kecil (0.86x)', 'Standar (1.00x)', 'Besar (1.16x)']} pref="di-size" fallback="Standar (1.00x)" /></Section>
+                <Section title="Posisi"><Slider label="Posisi Horizontal (X)" pref="di-x" min={-100} max={100} fallback={dynamicIslandConfig.offsetX ?? 0} /><Slider label="Posisi Vertikal (Y / Auto)" pref="di-y" min={-40} max={40} fallback={dynamicIslandConfig.offsetY ?? 0} /><motion.button whileTap={{ scale: 0.95 }} onClick={() => onDynamicIslandChange({ ...dynamicIslandConfig, enabled: true, shapeModel: str('di-shape', 'Pulau') === 'Poni' ? 'notch' : 'island', style: str('di-style', 'Liquid Glass') === 'OLED Black' ? 'oled_black' : 'liquid_glass_blur', capsuleMode: str('di-capsule', 'Capsule') === 'Mini Lirik' ? 'lyrics' : str('di-capsule', 'Capsule') === 'Minimal' ? 'minimal' : 'capsule', size: str('di-size', 'Standar (1.00x)').startsWith('Kecil') ? 'small' : str('di-size', 'Standar (1.00x)').startsWith('Besar') ? 'large' : 'standard', offsetX: typeof prefs['di-x'] === 'number' ? prefs['di-x'] as number : 0, offsetY: typeof prefs['di-y'] === 'number' ? prefs['di-y'] as number : 0 })} className="h-8 px-3 rounded-full bg-white/10 border border-white/20 text-[11px]">Pratinjau</motion.button></Section>
+              </>
+            )}
+            {activeTab === 'storage' && (
+              <>
+                <Section title="Musik & Cache"><motion.button whileTap={{ scale: 0.96 }} onClick={() => { const input = document.createElement('input'); input.type = 'file'; input.multiple = true; input.accept = 'audio/*'; input.click(); }} className="h-9 px-3 rounded-full bg-white/10 border border-white/20 text-[11px] inline-flex items-center gap-2"><FolderOpen className="w-3.5 h-3.5" />Tambah / Pindai Musik Lokal</motion.button><motion.button whileTap={{ scale: 0.96 }} onClick={() => localStorage.removeItem('nocty_audio_cache')} className="h-9 px-3 ml-2 rounded-full bg-white/10 border border-white/20 text-[11px] inline-flex items-center gap-2"><Trash2 className="w-3.5 h-3.5" />Bersihkan Cache Audio</motion.button></Section>
+                <Section title="Tentang"><p className="text-[12px] text-white/70">Catatan Pembaruan (v1.5.7): Penyempurnaan Liquid Glass, sinkronisasi perangkat, dan playback desktop.</p><motion.button whileTap={{ scale: 0.96 }} className="h-9 px-3 rounded-full bg-white/10 border border-white/20 text-[11px] inline-flex items-center gap-2"><RefreshCw className="w-3.5 h-3.5" />Cek Pembaruan & Tentang NOCTY</motion.button></Section>
+              </>
+            )}
           </div>
-        )}
         </LiquiGlass>
       </motion.div>
     </motion.div>

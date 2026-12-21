@@ -43,16 +43,16 @@ function normalizeMvKey(title: string, artist: string): string {
 
 export function buildYoutubeMvEmbedUrl(videoId: string, startSec = 0): string {
   const safeStart = Math.max(0, Math.floor(Number.isFinite(startSec) ? startSec : 0));
+  const origin = typeof window === 'undefined' ? 'http://localhost' : window.location.origin;
   const params = new URLSearchParams({
     enablejsapi: '1',
     autoplay: '1',
     mute: '1',
-    controls: '0',
     rel: '0',
     playsinline: '1',
     modestbranding: '1',
-    iv_load_policy: '3',
     start: String(safeStart),
+    origin,
   });
   return `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
 }
