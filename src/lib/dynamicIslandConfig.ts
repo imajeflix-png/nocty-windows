@@ -16,9 +16,9 @@ export interface DynamicIslandConfig {
 export const DYNAMIC_ISLAND_STORAGE_KEY = 'nocty_dynamic_island_settings_v1';
 
 export const DEFAULT_DYNAMIC_ISLAND_CONFIG: DynamicIslandConfig = {
-  enabled: true,
+  enabled: false,
   displayMode: 'playing',
-  style: 'liquid_glass_blur',
+  style: 'oled_black',
   shapeModel: 'island',
   capsuleMode: 'capsule',
   size: 'standard',
@@ -41,11 +41,15 @@ export function loadStoredDynamicIslandConfig(): DynamicIslandConfig {
         ? parsed.displayMode
         : DEFAULT_DYNAMIC_ISLAND_CONFIG.displayMode;
     return {
-      enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : true,
+      enabled: typeof parsed.enabled === 'boolean'
+        ? parsed.enabled
+        : DEFAULT_DYNAMIC_ISLAND_CONFIG.enabled,
       displayMode,
       style: parsed.style === 'oled_black' || parsed.style === 'oled'
         ? 'oled_black'
-        : 'liquid_glass_blur',
+        : parsed.style === 'liquid_glass_blur'
+          ? 'liquid_glass_blur'
+          : DEFAULT_DYNAMIC_ISLAND_CONFIG.style,
       shapeModel: parsed.shapeModel === 'notch' ? 'notch' : 'island',
       capsuleMode: parsed.capsuleMode === 'lyrics' || parsed.capsuleMode === 'minimal' ? parsed.capsuleMode : 'capsule',
       size: parsed.size === 'small' || parsed.size === 'large' ? parsed.size : 'standard',

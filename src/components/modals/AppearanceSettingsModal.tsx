@@ -16,6 +16,7 @@ import type { DynamicIslandConfig } from '../../lib/dynamicIslandConfig';
 import { DYNAMIC_ISLAND_STORAGE_KEY } from '../../lib/dynamicIslandConfig';
 import { isDesktopRuntime } from '../../lib/desktopBridge';
 import type { GlassConfig } from '../../lib/glassConfig';
+import { syncAndroidPreferenceKeys } from '../../lib/noctyAndroidPreferences';
 
 export type SettingsModalTab = 'general' | 'audio' | 'appearance' | 'dynamic-island' | 'storage';
 
@@ -87,6 +88,7 @@ export function AppearanceSettingsModal({
   const broadcast = (next: Record<string, unknown>, dynamicConfig = dynamicFromPrefs(next)) => {
     localStorage.setItem(PREF_KEY, JSON.stringify(next));
     localStorage.setItem(DYNAMIC_ISLAND_STORAGE_KEY, JSON.stringify(dynamicConfig));
+    syncAndroidPreferenceKeys(next);
     window.dispatchEvent(new CustomEvent('nocty-settings-updated', { detail: next }));
     window.dispatchEvent(new CustomEvent('nocty-dynamic-island-updated', { detail: dynamicConfig }));
     onDynamicIslandChange(dynamicConfig);
@@ -197,13 +199,13 @@ export function AppearanceSettingsModal({
           <h1 className="text-[32px] font-semibold tracking-tight">Pengaturan</h1>
           <SaveBar />
         </div>
-        <div role="tablist" className="flex gap-1 p-1 mb-6 w-fit max-w-full rounded-full bg-white/[0.07] border border-white/10 overflow-x-auto">
+        <div role="tablist" className="grid grid-cols-5 gap-1 p-1 mb-6 w-full rounded-full bg-white/[0.07] border border-white/10">
             {TABS.map((tab) => {
               const Icon = tab.icon;
               return (
-                <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} className="relative h-9 px-3 rounded-full flex items-center gap-2 shrink-0 text-[11px] text-white/70">
+                <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} className="relative min-w-0 h-9 px-2 rounded-full flex items-center justify-center gap-1.5 text-[10px] text-white/70">
                   {activeTab === tab.id && <motion.span layoutId="auralys-settings-category" transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }} className="absolute inset-0 rounded-full bg-white/18 border border-white/35 shadow-sm" />}
-                  <Icon className="relative z-10 w-3.5 h-3.5" /><span className="relative z-10">{tab.label}</span>
+                  <Icon className="relative z-10 w-3.5 h-3.5 shrink-0" /><span className="relative z-10 truncate">{tab.label}</span>
                 </button>
               );
             })}

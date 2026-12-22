@@ -213,6 +213,16 @@ export function Sidebar({
 
       {/* Subtle Frosted Account, Settings & Twin Room Footer Card */}
       <div className="p-2.5 shrink-0">
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          aria-label="Pengaturan NOCTY dan Dynamic Island"
+          title="Pengaturan"
+          className="w-full h-9 mb-2 px-3 rounded-xl flex items-center gap-2.5 text-slate-900/70 hover:text-slate-900 hover:bg-slate-900/8 dark:text-white/70 dark:hover:text-white dark:hover:bg-white/[0.1] transition-colors cursor-pointer"
+        >
+          <Settings className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span className="text-[12px] font-medium">Pengaturan</span>
+        </button>
         <div className="w-full p-2 rounded-2xl bg-slate-900/5 dark:bg-white/[0.04] backdrop-blur-xl border border-slate-900/8 dark:border-white/[0.07] flex items-center gap-1.5">
           <button
             type="button"
@@ -244,16 +254,6 @@ export function Sidebar({
             <Users className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Pengaturan NOCTY dan Dynamic Island"
-            title="Pengaturan"
-            className="h-9 px-2.5 rounded-xl flex items-center gap-2 shrink-0 text-slate-900/70 hover:text-slate-900 hover:bg-slate-900/8 dark:text-white/70 dark:hover:text-white dark:hover:bg-white/[0.1] transition-colors cursor-pointer"
-          >
-            <Settings className="w-4 h-4" aria-hidden="true" />
-            <span className="text-[12px] font-medium">Pengaturan</span>
-          </button>
         </div>
       </div>
     </aside>

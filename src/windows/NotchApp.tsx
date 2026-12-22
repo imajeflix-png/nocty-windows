@@ -29,7 +29,7 @@ function loadNotchConfig(): DynamicIslandConfig {
   try {
     const parsed = JSON.parse(localStorage.getItem(DYNAMIC_ISLAND_STORAGE_KEY) || '{}') as DynamicIslandConfig;
     return {
-      enabled: parsed.enabled ?? true,
+      enabled: parsed.enabled ?? false,
       displayMode: parsed.displayMode ?? 'playing',
       style: parsed.style === 'oled_black' || parsed.style === 'oled' ? 'oled_black' : 'liquid_glass_blur',
       shapeModel: parsed.shapeModel === 'notch' ? 'notch' : 'island',
